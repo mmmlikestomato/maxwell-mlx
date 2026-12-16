@@ -158,7 +158,8 @@ def test_filter_and_projection_chain_rule():
     rng = np.random.default_rng(7)
     rho0 = rng.random((12, 12)).astype(np.float32)
     kernel = build_conic_kernel(2.5)
-    weights = mx.array(rng.standard_normal((12, 12)).astype(np.float32))
+    weights_np = rng.standard_normal((12, 12)).astype(np.float32)
+    weights = mx.array(weights_np)
 
     def f(r):
         eps = density_to_eps(r, 1.0, 11.7, kernel=kernel, beta=6.0, eta=0.5)
@@ -168,13 +169,27 @@ def test_filter_and_projection_chain_rule():
     mx.eval(grad_mlx)
     g_mlx = np.array(grad_mlx, dtype=np.float64)
 
-    delta = 1e-3
-    for i, j in [(0, 0), (5, 6), (11, 11)]:
-        rp, rm = rho0.copy(), rho0.copy()
-        rp[i, j] += delta
-        rm[i, j] -= delta
-        fd = (float(f(mx.array(rp)).item()) - float(f(mx.array(rm)).item())) / (2.0 * delta)
-        assert abs(g_mlx[i, j] - fd) / (abs(fd) + 1e-6) < 2e-3
+    # Rebuild the conic filter independently. Subtracting two float32
+    # reductions at h=1e-3 can lose enough digits to fail on the CPU.
+    x, y = np.mgrid[-2:3, -2:3]
+    conic = np.maximum(2.5 - np.hypot(x, y), 0.0)
+    conic /= conic.sum()
+
+    def reference(r):
+        padded = np.pad(np.clip(r, 0.0, 1.0), 2, mode="edge")
+        windows = np.lib.stride_tricks.sliding_window_view(padded, conic.shape)
+        smooth = np.einsum("ijxy,xy->ij", windows, conic)
+        projected = 0.5 + 0.5 * np.tanh(6.0 * (smooth - 0.5)) / np.tanh(3.0)
+        return np.sum((1.0 + 10.7 * projected) * weights_np)
+
+    h = 1e-5
+    fd = np.empty_like(g_mlx)
+    for ij in np.ndindex(rho0.shape):
+        rp, rm = rho0.astype(np.float64), rho0.astype(np.float64)
+        rp[ij] += h
+        rm[ij] -= h
+        fd[ij] = (reference(rp) - reference(rm)) / (2 * h)
+    np.testing.assert_allclose(g_mlx, fd, rtol=1e-4, atol=2e-5)
 
 
 def test_slab_mode_solver_guided_index():

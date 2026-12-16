@@ -18,11 +18,16 @@ jobs:
         run: |
           python3 -m pip install --upgrade pip
           pip install -e ".[dev]"
-      - name: Print device summary
-        env:
-          MLX_DEFAULT_DEVICE: cpu
-        run: python3 -c "import maxwell_mlx; print(maxwell_mlx.device_summary())"
-      - name: Run pytest
-        env:
-          MLX_DEFAULT_DEVICE: cpu
-        run: pytest
+      - name: Run pytest on the MLX CPU backend
+        run: |
+          python3 - <<'PYTHON'
+          import mlx.core as mx
+          import pytest
+
+          mx.set_default_device(mx.cpu)
+          if mx.default_device() != mx.cpu:
+              raise RuntimeError(f"Expected MLX CPU, got {mx.default_device()}")
+          import maxwell_mlx
+          print(maxwell_mlx.device_summary(), flush=True)
+          raise SystemExit(pytest.main())
+          PYTHON
