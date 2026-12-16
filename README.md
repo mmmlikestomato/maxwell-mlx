@@ -71,6 +71,15 @@ print(maxwell_mlx.device_summary())
   <img src="docs/assets/phase2_memory_wall.png" width="43%" alt="Breaking the FDTD Adjoint Memory Wall on Apple M3" />
 </p>
 
+### Phase 3: Sub-Millisecond PNGF & ±50 nm Fabrication-Robust Min-Max Optimization (`arXiv:2610.02821`)
+
+- **2,041× single-evaluation speedup on M3**: **0.0149 ms** per rank-8 Woodbury update vs **30.32 ms** full 2D FDFD (**0.86 s** one-time precompute, **39.1 MB** RAM), matching fresh full-wave FDFD to **$1.51 \times 10^{-14}$**.
+- **Flagship Showcase #2 (`examples/02_splitter_pngf_robust.py`)**: Standard PNGF DBS hits **97.0%** nominal in **0.34 s** but collapses to **15.5%** under -50 nm over-etching; our **Robust Min-Max PNGF DBS** runs in **7.94 s** and lifts worst-case ±50 nm transmission to **87.0% (+71.5% gain)**, exporting ready-to-fab [SVG](docs/assets/phase3_splitter_robust.svg) & binary [GDSII v6.0](docs/assets/phase3_splitter_robust.gds).
+
+<p align="center">
+  <img src="docs/assets/phase3_pngf_splitter_robust.png" width="88%" alt="PNGF Standard vs Fabrication-Robust Min-Max 50:50 Power Splitter" />
+</p>
+
 ---
 
 ## Roadmap
@@ -78,7 +87,7 @@ print(maxwell_mlx.device_summary())
 - [x] **Phase 0**: Repository scaffolding, lightweight M3 MLX environment, smoke tests & devlog baseline
 - [x] **Phase 1**: Core Apple MLX 2D TM/TE FDTD + CPML + analytical validation (**-102 dB** CPML, **904 Mcells/s** on M3)
 - [x] **Phase 2**: Memory-wall-free Reverse-Reconstruction Adjoint (**flat ~90 MB RAM**, **98.6% hard-binary** broadband 90° bend in **30s**)
-- [ ] **Phase 3**: Sub-millisecond PNGF engine + fabrication-robust Min-Max power splitter & SVG/GDSII export
+- [x] **Phase 3**: Sub-millisecond PNGF (**2,041× speedup**, **$1.5\times 10^{-14}$** exactness) + **±50 nm Robust Min-Max 50:50 splitter** & **GDSII** export
 - [ ] **Phase 4**: High-Q resonant FDTD sensitivity delayed-convergence benchmark & implicit-diff extrapolation fix
 - [ ] **Phase 5**: Benchmarks, animations, documentation & `v0.1.0` public release
 
