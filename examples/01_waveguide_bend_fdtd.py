@@ -314,12 +314,12 @@ def main() -> None:
     )
 
     print(
-        f"\nOptimization finished in {opt_wall:.1f}s on Apple M3!\n"
+        f"\nOptimization finished in {opt_wall:.1f}s\n"
         f"  Initial transmission   : {history['transmission'][0]*100:.2f}%\n"
         f"  Final continuous T     : {history['transmission'][-1]*100:.2f}%\n"
         f"  Final HARD BINARY T    : {trans_binary*100:.2f}% (per λ 1.50/1.55/1.60 μm: {trans_per_wl})\n"
-        f"  Boundary memory / step : {res_bin.boundary_bytes / 1024:.1f} KB "
-        f"(vs {res_bin.naive_volume_bytes / (1024**2):.1f} MB naive volume tape)"
+        f"  Reconstruction storage ({n_steps} steps + final fields): {res_bin.boundary_bytes / 1024:.1f} KiB "
+        f"(vs {res_bin.naive_volume_bytes / (1024**2):.1f} MiB estimated full-volume tape)"
     )
 
     # Save evolution GIF
@@ -365,7 +365,7 @@ def main() -> None:
     ax1.contour(xs, ys, eps_binary.T, levels=[4.5], colors="black", linewidths=0.85, alpha=0.85)
     ax1.set_xlim(npml * dx, (nx - 1 - npml) * dx)
     ax1.set_ylim(npml * dx, (ny - 1 - npml) * dx)
-    ax1.set_title("Full-Wave $E_z$ Propagation (Apple M3)", fontsize=10.5)
+    ax1.set_title("Full-Wave $E_z$ Propagation", fontsize=10.5)
     ax1.set_xlabel("x (μm)")
     ax1.set_ylabel("y (μm)")
 
@@ -391,7 +391,7 @@ def main() -> None:
     ax2.set_xlabel("Optimization Iteration")
     ax2.set_ylabel("Percentage (%)")
     ax2.set_ylim(0, 105)
-    ax2.set_title(f"Convergence ({opt_wall:.1f}s total on M3)", fontsize=10.5)
+    ax2.set_title(f"Convergence ({opt_wall:.1f}s optimization)", fontsize=10.5)
     ax2.grid(True, linestyle="--", alpha=0.35)
     ax2.legend(frameon=False, fontsize=8.5, loc="lower right")
 
@@ -409,6 +409,10 @@ def main() -> None:
                 "initial_transmission_pct": round(history["transmission"][0] * 100.0, 2),
                 "final_continuous_transmission_pct": round(history["transmission"][-1] * 100.0, 2),
                 "final_hard_binary_transmission_pct": round(trans_binary * 100.0, 2),
+                "n_steps": n_steps,
+                "reconstruction_storage_bytes": res_bin.boundary_bytes,
+                "estimated_volume_tape_bytes": res_bin.naive_volume_bytes,
+                # Keep the original binary-unit fields for older readers.
                 "boundary_memory_kb": round(res_bin.boundary_bytes / 1024.0, 2),
                 "naive_tape_memory_mb": round(res_bin.naive_volume_bytes / (1024**2), 2),
             },
@@ -417,7 +421,7 @@ def main() -> None:
         + "\n",
         encoding="utf-8",
     )
-    print(f"Saved GIF ({gif_path.stat().st_size / 1024:.1f} KB) -> {gif_path}")
+    print(f"Saved GIF ({gif_path.stat().st_size / 1024:.1f} KiB) -> {gif_path}")
     print(f"Saved PNG -> {summary_png}")
 
 

@@ -136,7 +136,7 @@ def main() -> None:
     engine = PNGFEngine2D(grid, freq, eps_bg, tmap, src, monitors)
     print(
         f"PNGF precompute: {engine.precompute_time_s:.2f}s (LU={engine.lu_time_s*1e3:.1f} ms) | "
-        f"Green matrix RAM: {engine.active_matrix_memory_mb:.1f} MB active / {engine.matrix_memory_mb:.1f} MB total"
+        f"Green matrix RAM: {engine.active_matrix_memory_mb:.1f} MiB active / {engine.matrix_memory_mb:.1f} MiB with reset copy"
     )
 
     # Micro-benchmark: single rank-8 symmetric tile-pair evaluation vs full FDFD
@@ -155,7 +155,7 @@ def main() -> None:
     def splitter_fom(f_mat: np.ndarray) -> float:
         p1 = float(abs(f_mat[0, 0]) ** 2) / p_ref
         p2 = float(abs(f_mat[1, 0]) ** 2) / p_ref
-        # Maximize min(p1, p2) * 2 (bounded by 1.0) minus imbalance penalty
+        # Cap total transmission at one, then penalize imbalance and target errors.
         return min(p1 + p2, 1.0) - 2.0 * abs(p1 - p2) - 0.5 * ((p1 - 0.5) ** 2 + (p2 - 0.5) ** 2)
 
     # ---------------- Run 1: Standard Connectivity-Aware PNGF DBS (Nominal Only) ----------------
@@ -214,7 +214,7 @@ def main() -> None:
     final_pngf_err = float(np.linalg.norm(res_rob.best_f_nom - f_check) / np.linalg.norm(f_check))
     print(f"\nFinal PNGF vs fresh Full-FDFD verification error: {final_pngf_err:.3e}")
 
-    # Export manufacturable SVG & binary GDSII v6.0 layout of the robust splitter (interior region)
+    # Export research layouts in SVG & binary GDSII v6.0 layout of the robust splitter (interior region)
     interior_mask = eps_rob_full[npml : nx - npml, npml : ny - npml] > 0.5 * (eps_clad + eps_core)
     svg_path = export_layout_svg(interior_mask, ROOT / "docs" / "assets" / "phase3_splitter_robust.svg", dx=dx)
     gds_path = export_layout_gds(
@@ -223,8 +223,8 @@ def main() -> None:
         dx_um=dx,
         cell_name="SPLITTER_50_50_ROBUST",
     )
-    print(f"Exported SVG ({svg_path.stat().st_size / 1024:.1f} KB) -> {svg_path}")
-    print(f"Exported GDSII ({gds_path.stat().st_size / 1024:.1f} KB) -> {gds_path}")
+    print(f"Exported SVG ({svg_path.stat().st_size / 1024:.1f} KiB) -> {svg_path}")
+    print(f"Exported GDSII ({gds_path.stat().st_size / 1024:.1f} KiB) -> {gds_path}")
 
     # ---------------- Generate 4-Panel Publication Summary Figure ----------------
     extent = [0.0, (nx - 1) * dx, 0.0, (ny - 1) * dx]
@@ -336,6 +336,9 @@ def main() -> None:
         "tile_grid": list(tmap.tile_grid_shape),
         "dx_um": dx,
         "precompute_time_s": round(engine.precompute_time_s, 3),
+        "green_matrix_active_mib": round(engine.active_matrix_memory_mb, 2),
+        "green_matrix_retained_mib": round(engine.matrix_memory_mb, 2),
+        # Legacy field follows matrix_memory_mb, which includes reset copies since f12534d.
         "green_matrix_ram_mb": round(engine.matrix_memory_mb, 2),
         "full_fdfd_eval_ms": round(full_fdfd_s * 1e3, 3),
         "pngf_trial_eval_ms": round(pngf_trial_ms, 4),
@@ -360,6 +363,7 @@ def main() -> None:
             "end_to_end_speedup_vs_fdfd_x": round(est_fdfd_rob_s / (engine.precompute_time_s + res_rob.wall_time_s), 1),
             "etch_states": eval_rob,
             "worst_case_pct": rob_worst,
+            "worst_case_gain_pp": round(rob_worst - std_worst, 2),
             "worst_case_gain_pct": round(rob_worst - std_worst, 2),
         },
     }
