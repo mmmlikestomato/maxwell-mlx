@@ -60,13 +60,24 @@ print(maxwell_mlx.device_summary())
   <img src="docs/assets/phase1_m3_throughput.png" width="51%" alt="Apple M3 FDTD Throughput" />
 </p>
 
+### Phase 2: Memory-Wall-Free Reverse-Reconstruction Adjoint (`arXiv:2609.30039`)
+
+- **Flat peak Metal memory on M3 (256×256 grid)**: **88.2 MB → 93.0 MB** from $N_t = 100$ to $1600$ steps (**9.0× less RAM** than naive full-tape autodiff at $N_t = 1600$; **264× smaller** trajectory buffer on the 90° bend).
+- **Exact discrete gradients**: **< $10^{-5}$** relative error vs full-tape `mx.grad` across all design pixels; **$4.3 \times 10^{-4}$** vs central finite differences.
+- **Flagship Showcase #1 (`examples/01_waveguide_bend_fdtd.py`)**: Broadband 1.50–1.60 μm freeform 90° silicon waveguide bend optimized in **30.0 seconds** on Apple M3 — **14.15% → 98.64% hard-binary transmission** (97.36% / 99.45% / 98.31%).
+
+<p align="center">
+  <img src="docs/assets/phase2_waveguide_bend_opt.gif" width="54%" alt="90-degree Waveguide Bend Inverse Design Evolution" />
+  <img src="docs/assets/phase2_memory_wall.png" width="43%" alt="Breaking the FDTD Adjoint Memory Wall on Apple M3" />
+</p>
+
 ---
 
 ## Roadmap
 
 - [x] **Phase 0**: Repository scaffolding, lightweight M3 MLX environment, smoke tests & devlog baseline
 - [x] **Phase 1**: Core Apple MLX 2D TM/TE FDTD + CPML + analytical validation (**-102 dB** CPML, **904 Mcells/s** on M3)
-- [ ] **Phase 2**: Memory-wall-free Reverse-Reconstruction Adjoint + freeform 90° waveguide bend showcase
+- [x] **Phase 2**: Memory-wall-free Reverse-Reconstruction Adjoint (**flat ~90 MB RAM**, **98.6% hard-binary** broadband 90° bend in **30s**)
 - [ ] **Phase 3**: Sub-millisecond PNGF engine + fabrication-robust Min-Max power splitter & SVG/GDSII export
 - [ ] **Phase 4**: High-Q resonant FDTD sensitivity delayed-convergence benchmark & implicit-diff extrapolation fix
 - [ ] **Phase 5**: Benchmarks, animations, documentation & `v0.1.0` public release

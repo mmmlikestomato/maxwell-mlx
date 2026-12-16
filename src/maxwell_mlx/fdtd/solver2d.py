@@ -12,10 +12,10 @@ import numpy as np
 from maxwell_mlx.core.cpml import CPMLCoeffs2D, CPMLParams, build_cpml_2d
 from maxwell_mlx.core.grid import YeeGrid2D
 from maxwell_mlx.core.monitors import LineDFTMonitor2D, PointProbe2D
-from maxwell_mlx.core.sources import LineSource2D, PointSource2D
+from maxwell_mlx.core.sources import LineSource2D, PointSource2D, UnidirectionalModeSource2D
 
 Polarization = Literal["TMz", "TEz"]
-Source2D = PointSource2D | LineSource2D
+Source2D = PointSource2D | LineSource2D | UnidirectionalModeSource2D
 
 
 @dataclass
@@ -289,29 +289,58 @@ class FDTD2D:
 
     def _prepare_sources(
         self, sources: list[Source2D], n_steps: int, primary_shape: tuple[int, int]
-    ) -> list[tuple[tuple[slice | int, slice | int], mx.array, mx.array]]:
-        """Pre-sample source waveforms and spatial profiles on the MLX device."""
+    ) -> tuple[
+        list[tuple[tuple[slice | int, slice | int], mx.array, mx.array]],
+        list[tuple[tuple[int, slice], mx.array, mx.array]],
+    ]:
+        """Pre-sample source waveforms and spatial profiles on the MLX device.
+
+        Returns ``(post_primary_injections, pre_hy_injections)``.
+        """
         dt = self.grid.dt
-        times = (np.arange(n_steps, dtype=np.float64) + 0.5) * dt
-        prepared = []
+        dx = self.grid.dx
+        times_e = (np.arange(n_steps, dtype=np.float64) + 0.5) * dt
+        times_h = np.arange(n_steps, dtype=np.float64) * dt
+        post_e = []
+        pre_hy = []
         for src in sources:
-            wave = mx.array(src.waveform.sample(times), dtype=mx.float32)
             if isinstance(src, PointSource2D):
-                idx = (src.ix, src.iy)
-                # Scale injection by cb at source point if TMz, or dt otherwise
-                scale = mx.array(dt, dtype=mx.float32)
-                prepared.append((idx, wave, scale))
+                wave = mx.array(src.waveform.sample(times_e), dtype=mx.float32)
+                post_e.append(((src.ix, src.iy), wave, mx.array(dt, dtype=mx.float32)))
             elif isinstance(src, LineSource2D):
+                wave = mx.array(src.waveform.sample(times_e), dtype=mx.float32)
                 idx = (src.x_slice, src.y_slice)
                 dummy = np.empty(primary_shape, dtype=np.float32)[idx]
                 if src.profile is None:
                     prof = np.ones_like(dummy, dtype=np.float32)
                 else:
                     prof = np.asarray(src.profile, dtype=np.float32).reshape(dummy.shape)
-                prepared.append((idx, wave, mx.array(prof * dt, dtype=mx.float32)))
+                post_e.append((idx, wave, mx.array(prof * dt, dtype=mx.float32)))
+            elif isinstance(src, UnidirectionalModeSource2D):
+                if self.polarization != "TMz":
+                    raise ValueError("UnidirectionalModeSource2D currently supports TMz only.")
+                prof = np.asarray(src.profile, dtype=np.float64)
+                eps_line = self.eps_r[src.ix, src.y_slice]
+                sgn = float(src.direction)
+                # Exact 1D Huygens/TFSF interface at x = ix - 0.5*sgn
+                hy_idx = src.ix - 1 if sgn > 0 else src.ix
+                wave_h = mx.array(src.waveform.sample(times_h), dtype=mx.float32)
+                wave_e = mx.array(
+                    src.waveform.sample(times_e + 0.5 * src.n_eff * dx), dtype=mx.float32
+                )
+                pre_hy.append(
+                    ((hy_idx, src.y_slice), wave_h, mx.array((-sgn * dt / dx) * prof, dtype=mx.float32))
+                )
+                post_e.append(
+                    (
+                        (src.ix, src.y_slice),
+                        wave_e,
+                        mx.array((dt * src.n_eff / (eps_line * dx)) * prof, dtype=mx.float32),
+                    )
+                )
             else:
                 raise TypeError(f"Unsupported source type: {type(src)}")
-        return prepared
+        return post_e, pre_hy
 
     def run(
         self,
@@ -358,7 +387,7 @@ class FDTD2D:
             step_pec = _step_tez_pec_compiled if self.compiled else _step_tez_pec
             step_cpml = _step_tez_cpml_compiled if self.compiled else _step_tez_cpml
 
-        prep_sources = self._prepare_sources(src_list, n_steps, primary_shape)
+        prep_sources, pre_hy_sources = self._prepare_sources(src_list, n_steps, primary_shape)
 
         # Probe buffers on device (list of MLX scalars stacked at end)
         probe_traces: dict[str, list[mx.array]] = {p.name: [] for p in probe_list}
@@ -386,6 +415,8 @@ class FDTD2D:
 
         for step in range(n_steps):
             if self.polarization == "TMz":
+                for idx_h, wave_h, scale_h in pre_hy_sources:
+                    hy = hy.at[idx_h].add(wave_h[step] * scale_h)
                 if self.cpml is None:
                     ez, hx, hy = step_pec(
                         ez, hx, hy, self._ca_ez, self._cb_ez, self._ch_x, self._ch_y, inv_dx, inv_dy

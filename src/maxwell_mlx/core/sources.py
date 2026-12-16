@@ -75,3 +75,23 @@ class LineSource2D:
     y_slice: slice | int
     waveform: Waveform
     profile: np.ndarray | None = None  # Defaults to uniform ones along the line
+
+
+@dataclass(frozen=True)
+class UnidirectionalModeSource2D:
+    """Unidirectional +x Huygens (Jz + My) mode launcher for 2D TMz waveguides.
+
+    Injects paired electric (Ez at x = ix) and magnetic (Hy at x = ix - 1/2)
+    surface-equivalent currents with exact half-cell spatial and half-step
+    temporal staggering so:
+        1. Leftward (-x) radiation cancels;
+        2. Back-reflected waves from the device do zero net work on the source,
+           guaranteeing strictly passive S-parameter normalization (T <= 100%).
+    """
+
+    ix: int
+    y_slice: slice
+    waveform: Waveform
+    profile: np.ndarray
+    n_eff: float
+    direction: int = 1  # +1 launches toward +x, -1 launches toward -x

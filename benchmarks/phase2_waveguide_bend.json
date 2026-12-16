@@ -1,0 +1,9 @@
+{
+  "opt_wall_time_s": 29.98,
+  "n_iters": 100,
+  "initial_transmission_pct": 14.15,
+  "final_continuous_transmission_pct": 98.73,
+  "final_hard_binary_transmission_pct": 98.64,
+  "boundary_memory_kb": 744.22,
+  "naive_tape_memory_mb": 196.88
+}

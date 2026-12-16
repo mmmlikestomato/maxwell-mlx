@@ -1,0 +1,67 @@
+{
+  "device": {
+    "platform": "macOS-27.2-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "python": "3.13.2",
+    "mlx_version": "0.32.5",
+    "default_device": "Device(gpu, 0)",
+    "metal_available": true,
+    "metal_device_name": "Apple M3",
+    "max_recommended_working_set_gb": 11.84,
+    "memory_gb": 16.0
+  },
+  "grid": "256x256",
+  "design_box": "184x184",
+  "rows": [
+    {
+      "n_steps": 100,
+      "reverse_peak_mb": 88.2,
+      "reverse_boundary_mb": 0.67,
+      "reverse_wall_s": 0.043,
+      "naive_peak_mb": 104.2,
+      "naive_measured": true,
+      "naive_wall_s": 0.165,
+      "memory_reduction_x": 1.2
+    },
+    {
+      "n_steps": 200,
+      "reverse_peak_mb": 88.4,
+      "reverse_boundary_mb": 0.95,
+      "reverse_wall_s": 0.077,
+      "naive_peak_mb": 152.9,
+      "naive_measured": true,
+      "naive_wall_s": 0.113,
+      "memory_reduction_x": 1.7
+    },
+    {
+      "n_steps": 400,
+      "reverse_peak_mb": 89.1,
+      "reverse_boundary_mb": 1.51,
+      "reverse_wall_s": 0.159,
+      "naive_peak_mb": 251.2,
+      "naive_measured": true,
+      "naive_wall_s": 0.231,
+      "memory_reduction_x": 2.8
+    },
+    {
+      "n_steps": 800,
+      "reverse_peak_mb": 90.7,
+      "reverse_boundary_mb": 2.63,
+      "reverse_wall_s": 0.276,
+      "naive_peak_mb": 446.9,
+      "naive_measured": true,
+      "naive_wall_s": 0.476,
+      "memory_reduction_x": 4.9
+    },
+    {
+      "n_steps": 1600,
+      "reverse_peak_mb": 93.0,
+      "reverse_boundary_mb": 4.88,
+      "reverse_wall_s": 0.633,
+      "naive_peak_mb": 838.3,
+      "naive_measured": false,
+      "naive_wall_s": null,
+      "memory_reduction_x": 9.0
+    }
+  ]
+}
