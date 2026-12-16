@@ -12,7 +12,7 @@
 
 1. **无内存墙可微 2D FDTD（`fdtd`）**：Yee 网格 2D TM/TE + CPML + 边界带记录的**反向场重建伴随法**（对标 *arXiv:2609.30039*），梯度显存从 $O(N_t \cdot N_{\text{cell}})$ 降至 $O(N_{\text{cell}})$。
 2. **PNGF 亚毫秒级鲁棒逆向设计（`pngf`）**：2D FDFD **预计算数值格林函数** + Woodbury 低秩更新（对标 *arXiv:2610.02821*），拓展**名义 / 过刻 / 欠刻 Min-Max 制造公差联合优化**。
-3. **高 Q 谐振器灵敏度延迟收敛修复（`extrap`）**：复现并解决 *arXiv:2610.28496* 揭示的高 Q 器件 FDTD 梯度延迟收敛陷阱，实现可稳定嵌入优化循环的**隐式微分 Matrix Pencil 外推**。
+3. **高 Q 灵敏度估计（`extrap`）**。用 Matrix Pencil 拟合衰减模态，对外推频谱求导，同时报告保留的极点数、窗口衰减量和回退原因。
 
 ---
 
@@ -32,7 +32,17 @@ pytest
 - **Phase 1（2D FDTD + CPML）**：`mx.compile` 算子融合峰值达 **903.7 Mcells/s**（`256×256`，较 NumPy CPU **4.03×**；`1024×1024` 达 **681.9 Mcells/s / 3.28×**）；CPML 吸收反射低至 **-102.65 dB（TMz）/ -102.53 dB（TEz）**；PEC 腔体 $\text{TM}_{11}$ 误差 **0.124%**；离散 Yee 辛能量漂移 **$2.05 \times 10^{-7}$**。
 - **Phase 2（反向场重建伴随 + 自由拓扑逆向设计）**：`256×256` 网格从 100 步扩至 1600 步峰值 MLX 显存压平在 **88.2 → 93.0 MiB**（实测较全历史 AD `838.19 MiB` 省 **9.02×**）；梯度与独立双精度差分误差 **$3.1\times 10^{-7}\text{–}3.6\times 10^{-7}$**（支持框外与框内软源）；**30.0 秒**在 M3 上跑完 100 轮 1.50–1.60 μm 宽带 90° 硅光波导弯头优化，**硬二值化传输率 98.64%**（独立双精度求解器 12,600 步 201 波长复核 **98.41%–98.89%**，3× 细网格 **98.59%**）。
 - **Phase 3（PNGF 亚毫秒级引擎 + ±50 nm 公差鲁棒 Min-Max 优化 + GDSII）**：预计算仅 **0.86 秒**（工作集 **39.1 MB** / 含重置快照 **78.2 MB**），单次秩-8 试算 **0.0149 ms**，较全量 2D FDFD 单次求解提速 **2,041×**，复算精度 **$1.5 \times 10^{-14}$**；50:50 硅光功分器经 7.94 秒鲁棒 Min-Max 优化后，设计区内 ±50 nm 四邻域刻蚀最差传输率从 **15.5% 跃升至 87.0%（+71.5%）**，并直接导出零像素偏差的二进制 `.gds` 与 `.svg` 版图。
-- **Phase 4（高 Q 灵敏度延迟收敛 + 隐式微分 Matrix Pencil 闭环外推）**：在 M3 MLX 2D 高 Q 腔体（$Q=160$）上仅跑 $T=0.6\tau$（较 $6.6\tau$ 缩短 **11×**）即将灵敏度误差从 **90.75% 压至 0.02%**；含噪弱信号上精确隐式微分 VJP 误差 **$9\times 10^{-7}\text{–}3.2\times 10^{-6}$**，较 1 项冻结导数领先 **> 100,000×**；双极点滤波器 $1.0\tau$ 闭环优化彻底消除 **-3.86 dB** 过耦合通带塌陷（对齐至 **-0.41 dB**，提速 **6.6×**）。
+
+### Phase 4 · 高 Q 灵敏度与可微频谱外推
+
+[示例 03](examples/03_highq_cavity_extrap.py) 分别验证了二维腔体和合成双极点滤波器。
+
+- **MLX 腔体，Q ≈ 160。** 取 2,459 步（$0.6\tau$）时，直接计算的灵敏度与 45,000 步参考结果相差 90.75%，外推后相差 **0.02%**。两者都用 $\Delta\varepsilon=0.002$ 的中心差分。示例另用前 12,000 个基线采样点估计谐振频率。
+- **同拟合梯度对照。** 两种反传共用相同的精修极点和留数。固定种子、三个扰动方向、差分步长 `1e-5` 时，冻结近似的平均相对误差约为隐式 VJP 的 **1,151 倍**。[更新前的复核](docs/devlog/07_release_review.md)约为 2,500 倍。该比值随差分步长变化。
+- **合成双极点滤波器，Q = 400。** 每轮短窗取 2,546 点，长窗取 16,807 点，**6.6 倍**指采样数之比。循环使用解析模型，未测量端到端 FDTD 耗时。45 轮 Adam 后，短窗方案的通带中点凹陷由 −3.86 dB 改善至 **−0.41 dB**，长窗直接法为 −0.44 dB。
+
+使用外推频谱前，先检查 `used_extrapolation` 和 `fallback_reason`。模态难以分辨时，建议改变窗口长度和 SVD 阈值，比较保留极点数及梯度的稳定性。
+
 
 ---
 
@@ -40,5 +50,5 @@ pytest
 
 - 总体方案与验收标准：[PLAN.md](PLAN.md)
 - 数学推导与架构设计：[docs/design/](docs/design/)（已更新 [01_yee_cpml_mlx.md](docs/design/01_yee_cpml_mlx.md)、[02_reverse_reconstruction_adjoint.md](docs/design/02_reverse_reconstruction_adjoint.md)、[03_pngf_woodbury_robust.md](docs/design/03_pngf_woodbury_robust.md)、[04_implicit_matrix_pencil_sensitivity.md](docs/design/04_implicit_matrix_pencil_sensitivity.md)）
-- 分阶段研发日志与踩坑记录：[docs/devlog/](docs/devlog/)（已更新 [00_setup.md](docs/devlog/00_setup.md)、[01_fdtd_mlx.md](docs/devlog/01_fdtd_mlx.md)、[02_reverse_adjoint.md](docs/devlog/02_reverse_adjoint.md)、[03_pngf_engine.md](docs/devlog/03_pngf_engine.md)、[04_highq_sensitivity.md](docs/devlog/04_highq_sensitivity.md)、[05_peer_review_fixes.md](docs/devlog/05_peer_review_fixes.md)）
+- 分阶段研发日志与踩坑记录：[docs/devlog/](docs/devlog/)（已更新 [00_setup.md](docs/devlog/00_setup.md)、[01_fdtd_mlx.md](docs/devlog/01_fdtd_mlx.md)、[02_reverse_adjoint.md](docs/devlog/02_reverse_adjoint.md)、[03_pngf_engine.md](docs/devlog/03_pngf_engine.md)、[04_highq_sensitivity.md](docs/devlog/04_highq_sensitivity.md)、[05_peer_review_fixes.md](docs/devlog/05_peer_review_fixes.md)、[06_cpu_metal.md](docs/devlog/06_cpu_metal.md)、[07_release_review.md](docs/devlog/07_release_review.md)）
 - M3 实测性能基准：[benchmarks/](benchmarks/)（已更新 [phase1_m3_fdtd.json](benchmarks/phase1_m3_fdtd.json)、[phase2_memory_wall.json](benchmarks/phase2_memory_wall.json)、[phase2_waveguide_bend.json](benchmarks/phase2_waveguide_bend.json)、[phase3_pngf_splitter.json](benchmarks/phase3_pngf_splitter.json)、[phase4_highq_extrap.json](benchmarks/phase4_highq_extrap.json)）

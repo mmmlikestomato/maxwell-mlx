@@ -48,4 +48,4 @@ Data archived in `benchmarks/phase3_pngf_splitter.json`:
 Build `maxwell_mlx.extrap` (High-Q FDTD Sensitivity Delayed Convergence & Differentiable Extrapolation, *arXiv:2610.28496*):
 - Reproduce the exact $(1 + T/\tau)e^{-T/\tau}$ sensitivity error curve vs $e^{-T/\tau}$ on a high-Q 2D cavity and dual-pole coupled resonator
 - Implement **Implicit-Differentiation Matrix Pencil** (eliminating the weak-port frozen-derivative error) inside the optimization loop
-- Flagship Showcase #3: Side-by-side comparison of naive truncated optimization (over-coupled optimum shift) vs extrapolated adjoint optimization (10×+ faster and exact).
+- Showcase #3 compares truncated and extrapolated optimization. See [the measured synthetic filter results](04_highq_sensitivity.md) for sample counts and residual center dips.

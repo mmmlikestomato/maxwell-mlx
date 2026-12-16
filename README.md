@@ -18,7 +18,7 @@ Open-source differentiable electromagnetic solvers today are overwhelmingly CUDA
 
 1. **Memory-Wall-Free Differentiable 2D FDTD (`fdtd`)**: Yee-grid 2D TM/TE FDTD + CPML + boundary-recorded **Reverse-Reconstruction Adjoint** (inspired by *arXiv:2609.30039*), reducing gradient memory from $O(N_t \cdot N_{\text{cell}})$ to $O(N_{\text{cell}})$.
 2. **Sub-Millisecond PNGF Inverse Design (`pngf`)**: Exact 2D FDFD **Precomputed Numerical Green Functions** + Woodbury low-rank updates (inspired by *arXiv:2610.02821*), extended with **Nominal / Erosion / Dilation Min-Max fabrication-robust optimization**.
-3. **High-Q Resonant Sensitivity Fix (`extrap`)**: Reproduces and resolves the FDTD S-parameter sensitivity delayed-convergence pitfall (*arXiv:2610.28496*) via **implicit-differentiation Matrix Pencil extrapolation** inside the optimization loop.
+3. **High-Q sensitivity estimation (`extrap`)** — Fit damped modes to a late-time trace and differentiate the extrapolated spectrum. The API reports rank, window decay and direct-only fallback.
 
 ---
 
@@ -80,14 +80,18 @@ print(maxwell_mlx.device_summary())
   <img src="docs/assets/phase3_pngf_splitter_robust.png" width="88%" alt="PNGF Standard vs Fabrication-Robust Min-Max 50:50 Power Splitter" />
 </p>
 
-### Phase 4: High-Q FDTD Delayed Sensitivity Convergence & Implicit-Diff Matrix Pencil (`arXiv:2610.28496`)
+### Phase 4 — High-Q sensitivity and differentiable Matrix Pencil extrapolation
 
-- **11× shorter high-Q sensitivity solves on M3 MLX FDTD ($Q = 160$)**: At $T = 0.6\tau$ (2,459 steps), direct DFT sensitivity error is **90.75%** (needing $6.6\tau = 27,050$ steps to hit 1.06%), while our Matrix Pencil extrapolation hits **0.02%** error.
-- **> 100,000× lower weak-signal gradient error**: Exact Implicit-Function-Theorem VJP (`mode="implicit"`) reaches **$9.0\times 10^{-7}$–$3.2\times 10^{-6}$** vs **15.7%–405%** for the 1-term frozen derivative on noisy single-channel signals.
-- **Flagship Showcase #3 (`examples/03_highq_cavity_extrap.py`)**: Solves in-the-loop optimization of a $Q = 400$ dual-pole bandpass filter at $T = 1.0\tau$ (**6.6× faster**), eliminating the naive **-3.86 dB** over-coupled passband dip down to **-0.41 dB** (matching the $6.6\tau$ reference at -0.44 dB).
+[Example 03](examples/03_highq_cavity_extrap.py) separates a simulated cavity from a synthetic optimization experiment.
+
+- **MLX cavity, Q ≈ 160.** At 2,459 steps ($0.6\tau$), the direct sensitivity differed from the 45,000-step reference by 90.75%. Extrapolation reduced that difference to **0.02%**. Both use a central difference with $\Delta\varepsilon=0.002$. The example estimates resonance from 12,000 baseline samples.
+- **Same-fit gradient check.** With identical polished poles and residues, the frozen approximation's mean relative error was **about 1,151×** the implicit VJP's on three seeded directions at FD step `1e-5`. The [earlier audit](docs/devlog/07_release_review.md) measured about 2,500× before the solver update. The ratio depends on the finite-difference step.
+- **Synthetic dual-pole filter, Q = 400.** The short and long loops use 2,546 and 16,807 samples per iteration. The **6.6×** ratio describes sample counts. The analytical model provides no end-to-end FDTD timing. After 45 Adam updates the short-window center dip improved from −3.86 dB to **−0.41 dB** with extrapolation. The long direct reference retained −0.44 dB.
+
+Check `used_extrapolation` and `fallback_reason` before using a completed spectrum. For unresolved modes, compare the retained rank and gradient across window lengths and SVD thresholds.
 
 <p align="center">
-  <img src="docs/assets/phase4_highq_sensitivity.png" width="96%" alt="High-Q FDTD Delayed Sensitivity Convergence and Dual-Pole In-the-Loop Extrapolation" />
+  <img src="docs/assets/phase4_highq_sensitivity.png" width="96%" alt="MLX cavity finite differences, synthetic filter passband and 45-step optimization" />
 </p>
 
 ---
@@ -98,7 +102,7 @@ print(maxwell_mlx.device_summary())
 - [x] **Phase 1**: Core Apple MLX 2D TM/TE FDTD + CPML + analytical validation (**-102 dB** CPML, **904 Mcells/s** on M3)
 - [x] **Phase 2**: Memory-wall-free Reverse-Reconstruction Adjoint (**flat ~90 MB RAM**, **98.6% hard-binary** broadband 90° bend in **30s**)
 - [x] **Phase 3**: Sub-millisecond PNGF (**2,041× speedup**, **$1.5\times 10^{-14}$** exactness) + **±50 nm Robust Min-Max 50:50 splitter** & **GDSII** export
-- [x] **Phase 4**: High-Q FDTD delayed sensitivity (**0.02%** at $0.6\tau$, **11× shorter**) + **in-the-loop implicit-diff Matrix Pencil** (**-3.86 dB → -0.41 dB** dip fix)
+- [x] **Phase 4** — MLX cavity sensitivity, implicit VJP and synthetic dual-pole optimization
 - [x] **Peer-Review Audit & Hardening**: Independent `float64`/`complex128` verification & contract fixes ([docs/devlog/05_peer_review_fixes.md](docs/devlog/05_peer_review_fixes.md))
 - [ ] **Phase 5**: Benchmarks, animations, documentation & `v0.1.0` public release
 

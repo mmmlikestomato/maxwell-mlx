@@ -1,17 +1,12 @@
-"""Flagship Showcase #3 (Phase 4): High-Q FDTD Delayed Sensitivity Convergence &
-In-the-Loop Implicit-Differentiation Matrix Pencil Extrapolation (arXiv:2610.28496).
+"""Phase 4 example — MLX cavity sensitivity and synthetic filter optimization.
 
-Demonstrates:
-    1. On a real Apple M3 MLX 2D high-Q cavity (Q ~ 160), truncated FDTD sensitivities
-       follow (1 + T/tau)*exp(-T/tau) — lagging behind S-parameters (exp(-T/tau)) — while
-       Matrix Pencil extrapolation recovers < 1% sensitivity error from T = 0.6*tau (~11x shorter).
-    2. On a weak/noisy single-channel signal, our exact Implicit-Function-Theorem VJP
-       achieves ~1e-6 gradient error vs > 35% error for the 1-term frozen derivative.
-    3. Solving arXiv:2610.28496's Future Work ("carry extrapolation inside the design loop"):
-       optimizing a two-pole coupled bandpass filter at T = 1.0*tau with naive truncated DFT
-       over-couples the poles (causing a -3.4 dB passband dip), whereas running our
-       implicit-diff Matrix Pencil inside every optimizer step nails the exact 6.6*tau optimum
-       with zero passband distortion at 6.6x lower simulation time!
+Part A compares central differences of truncated and extrapolated spectra with
+a 45,000-step MLX reference using the same permittivity increment (0.002).
+The resonance estimate uses the first 12,000 samples of the baseline trace.
+
+Part B optimizes an analytical two-pole signal for 45 Adam iterations. The
+short record uses about 1/6.6 of the long record's samples. The extrapolated
+solution retains a -0.41 dB center dip. No FDTD timing is measured in Part B.
 """
 
 from __future__ import annotations
@@ -38,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def experiment_a_mlx_cavity_delayed_convergence() -> dict:
-    """Part A: Measure S & dS/dp truncation errors vs T/tau on MLX 2D high-Q cavity."""
+    """Measure truncation errors against a long-window finite-difference reference."""
     dx = 0.05
     nx, ny = 29, 25  # Lx = 1.4, Ly = 1.2
     grid = YeeGrid2D(nx=nx, ny=ny, dx=dx, courant=0.95, npml_x=0, npml_y=0)
@@ -67,6 +62,8 @@ def experiment_a_mlx_cavity_delayed_convergence() -> dict:
     r_id = extrapolate_dft(
         y0[:12000], grid.dt, np.array([f11]), window_start_frac=0.5, decimate=8, sv_tol=1e-4, max_poles=12
     )
+    if not r_id.used_extrapolation:
+        raise RuntimeError(f"Unable to identify cavity resonance ({r_id.fallback_reason})")
     idx_dom = int(np.argmin(np.abs(r_id.frequencies - f11)))
     f_res = float(r_id.frequencies[idx_dom])
     q_meas = float(r_id.q_factors[idx_dom])
@@ -79,6 +76,7 @@ def experiment_a_mlx_cavity_delayed_convergence() -> dict:
     dy_inf = complex(np.dot(e_ref, (yp - ym) / (2.0 * dp)))
 
     t_ratios = [0.6, 0.8, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 6.6]
+    print(f"  Errors use a {n_ref:,}-step reference and central differences with dp={dp}.")
     rows = []
     for u in t_ratios:
         n_t = int(round(u * tau / grid.dt))
@@ -97,6 +95,8 @@ def experiment_a_mlx_cavity_delayed_convergence() -> dict:
         em = extrapolate_dft(
             ym[:n_t], grid.dt, np.array([f_res]), window_start_frac=win_frac, decimate=6, sv_tol=1e-5, max_poles=14
         )
+        if not (ep.used_extrapolation and em.used_extrapolation):
+            raise RuntimeError(f"Direct-only fallback at {n_t} steps ({ep.fallback_reason}, {em.fallback_reason})")
         dy_ext = complex((ep.dft_completed[0, 0] - em.dft_completed[0, 0]) / (2.0 * dp))
         err_g_ext = abs(dy_ext - dy_inf) / abs(dy_inf)
 
@@ -116,17 +116,13 @@ def experiment_a_mlx_cavity_delayed_convergence() -> dict:
 
 
 def experiment_b_dual_pole_filter_loop() -> dict:
-    """Part B: In-the-loop optimization of a two-pole coupled resonator filter (arXiv:2610.28496 Sec. VII.B).
+    """Optimize a synthetic dual-pole ring-down with a three-frequency log-power loss.
 
-    Two coupled poles q_± = -alpha + j*(w_c ± delta) with opposite residues r_± = ±0.5.
-    Objective J(delta) = -sum_{i in {w_c, w_c ± alpha}} ln |S21(w_i)|^2 (geometric-mean passband transmission).
-    Analytical untruncated optimum: delta* / alpha = 1.321.
-    At T = 1.0*tau:
-        - Naive truncated DFT over-couples to delta* / alpha ~ 2.56 (-3.4 dB center dip!)
-        - Our Implicit-Diff Matrix Pencil VJP inside the optimization loop at the SAME T = 1.0*tau
-          converges directly to delta* / alpha = 1.321 with zero dip!
+    The infinite-time discrete objective has a numerical minimum near split 1.321.
+    The 1-tau extrapolated loop finishes near 1.361. Evaluate the residual center
+    dip using the infinite-time spectrum for each of the three final designs.
     """
-    print("\n[Part B] Running in-the-loop optimization of two-pole coupled bandpass filter (Q = 400)...")
+    print("\n[Part B] Optimizing an analytical dual-pole model (Q = 400, 45 Adam iterations).")
     fc = 1.0
     wc = 2.0 * math.pi * fc
     q_loaded = 400.0
@@ -157,7 +153,6 @@ def experiment_b_dual_pole_filter_loop() -> dict:
         s_m = -alpha + 1j * (wc - delta)
         lp, lm = np.exp(s_p * dt), np.exp(s_m * dt)
         # y(t) = 0.5*(e^{s_p t} + e^{conj(s_p) t} - e^{s_m t} - e^{conj(s_m) t})
-        # Wait: Re(e^{s_p t} - e^{s_m t}) -> 0.5*(1/(1-lp z) + 1/(1-lp* z) - 1/(1-lm z) - 1/(1-lm* z)) * dt
         s21 = 0.5 * dt * (
             1.0 / (1.0 - lp * z)
             + 1.0 / (1.0 - np.conj(lp) * z)
@@ -189,6 +184,8 @@ def experiment_b_dual_pole_filter_loop() -> dict:
                 r = extrapolate_dft(
                     y, dt, freqs_obj, window_start_frac=0.35, decimate=4, sv_tol=1e-5, max_poles=6, polish=True
                 )
+                if not r.used_extrapolation:
+                    raise RuntimeError(f"Filter fit fell back at iteration {it} ({r.fallback_reason})")
                 s_val = r.dft_completed[:, 0]
                 g_out = -2.0 * s_val / np.maximum(np.abs(s_val) ** 2, 1e-30)
                 _, bar_y = extrapolate_dft_vjp(
@@ -209,6 +206,10 @@ def experiment_b_dual_pole_filter_loop() -> dict:
     traj_extrap, split_extrap = run_optimizer(t_mult=1.0, use_extrap=True)
     traj_full, split_full = run_optimizer(t_mult=6.6, use_extrap=False)
 
+    n_short = round(tau / dt)
+    n_long = round(6.6 * tau / dt)
+    print(f"  Samples per iteration {n_short:,} vs {n_long:,} (ratio {n_long / n_short:.1f}×).")
+    print("  The synthetic loop does not measure FDTD wall-clock speed.")
     # Measure passband center dip (dB) on converged infinite-time spectrum
     pb_naive = exact_passband_db(split_naive, freqs_sweep)
     pb_extrap = exact_passband_db(split_extrap, freqs_sweep)
@@ -216,9 +217,9 @@ def experiment_b_dual_pole_filter_loop() -> dict:
     mid_idx = len(freqs_sweep) // 2
 
     print(
-        f"  Naive truncated (1.0τ)   : δ*/ᾱ = {split_naive:.3f} | center dip = {pb_naive[mid_idx]:.2f} dB (OVER-COUPLED!)\n"
-        f"  Extrap implicit (1.0τ)   : δ*/ᾱ = {split_extrap:.3f} | center dip = {pb_extrap[mid_idx]:.2f} dB (6.6× faster!)\n"
-        f"  Full-length ref (6.6τ)   : δ*/ᾱ = {split_full:.3f} | center dip = {pb_full[mid_idx]:.2f} dB"
+        f"  Naive truncated (1.0τ)   : δ/ᾱ = {split_naive:.3f} | center dip = {pb_naive[mid_idx]:.2f} dB\n"
+        f"  Extrap implicit (1.0τ)   : δ/ᾱ = {split_extrap:.3f} | center dip = {pb_extrap[mid_idx]:.2f} dB\n"
+        f"  Full-length ref (6.6τ)   : δ/ᾱ = {split_full:.3f} | center dip = {pb_full[mid_idx]:.2f} dB"
     )
 
     return {
@@ -256,14 +257,14 @@ def main() -> None:
     ax0.semilogy(u_curve, th_g, "--", color="#dc2626", lw=1.6, label=r"Theory $\partial S/\partial p$: $(1+T/\tau)e^{-T/\tau}$")
     ax0.semilogy(us, [r["err_s_direct"] for r in rows], "o", color="#6b7280", ms=5.5, label="MLX FDTD $S$ (direct)")
     ax0.semilogy(us, [r["err_grad_direct"] for r in rows], "^", color="#dc2626", ms=6.0, label=r"MLX FDTD $\partial S/\partial p$ (direct)")
-    ax0.semilogy(us, [r["err_grad_extrap"] for r in rows], "s-", color="#111827", lw=2.0, ms=5.5, label="Matrix Pencil Extrap (ours)")
+    ax0.semilogy(us, [r["err_grad_extrap"] for r in rows], "s-", color="#111827", lw=2.0, ms=5.5, label="Extrapolated sensitivity (FD)")
     ax0.axhline(0.01, color="#2563eb", linestyle=":", lw=1.2)
-    ax0.text(6.9, 0.0115, "1% error", color="#2563eb", fontsize=8, ha="right")
+    ax0.text(0.55, 0.0115, "1% error", color="#2563eb", fontsize=8, ha="left")
     ax0.set_xlim(0.3, 7.1)
     ax0.set_ylim(5e-5, 2.5)
     ax0.set_xlabel(r"Simulation Time $T / \tau$")
-    ax0.set_ylabel("Relative Error at Resonance")
-    ax0.set_title(f"(a) MLX 2D Cavity (Q={part_a['q_loaded']:.0f}): Delayed Sensitivity", fontsize=10)
+    ax0.set_ylabel("Relative error vs 45,000-step reference")
+    ax0.set_title(f"(a) MLX cavity (Q={part_a['q_loaded']:.0f}) — finite differences", fontsize=10)
     ax0.grid(True, which="both", linestyle="--", alpha=0.28)
     ax0.legend(frameon=False, fontsize=7.4, loc="lower left", bbox_to_anchor=(0.0, 0.14))
 
@@ -271,29 +272,29 @@ def main() -> None:
     ax1 = axes[1]
     det = np.array(part_b["detuning_hw"])
     ax1.plot(det, part_b["pb_full_db"], "-", color="#2563eb", lw=3.0, alpha=0.45, label=f"Full 6.6τ ref (dip {part_b['center_dip_full_db']:.2f} dB)")
-    ax1.plot(det, part_b["pb_extrap_db"], "--", color="#111827", lw=2.0, label=f"Extrap 1.0τ ours (dip {part_b['center_dip_extrap_db']:.2f} dB)")
+    ax1.plot(det, part_b["pb_extrap_db"], "--", color="#111827", lw=2.0, label=f"Extrap 1.0τ (dip {part_b['center_dip_extrap_db']:.2f} dB)")
     ax1.plot(det, part_b["pb_naive_db"], "-", color="#dc2626", lw=2.0, label=f"Naive 1.0τ (dip {part_b['center_dip_naive_db']:.2f} dB)")
     ax1.set_xlim(-4.0, 4.0)
     ax1.set_ylim(-14.0, 0.8)
     ax1.set_xlabel(r"Detuning $(f - f_c) / \Delta f_{1/2}$")
     ax1.set_ylabel(r"Converged $|S_{21}(f)|$ (dB)")
-    ax1.set_title("(b) Dual-Pole Filter Passband (Converged Eval)", fontsize=10)
+    ax1.set_title("(b) Synthetic filter — infinite-time passband", fontsize=10)
     ax1.grid(True, linestyle="--", alpha=0.3)
     ax1.legend(frameon=False, fontsize=8.0, loc="lower center")
 
     # Panel C: In-the-loop coupling split trajectory
     ax2 = axes[2]
     iters = np.arange(len(part_b["traj_full"]))
-    ax2.plot(iters, part_b["traj_full"], "-", color="#2563eb", lw=3.0, alpha=0.45, label=f"Full 6.6τ (δ*/ᾱ={part_b['split_full_6p6tau']:.3f})")
-    ax2.plot(iters, part_b["traj_extrap"], "--", color="#111827", lw=2.0, label=f"Extrap 1.0τ ours (δ*/ᾱ={part_b['split_extrap_1tau']:.3f})")
-    ax2.plot(iters, part_b["traj_naive"], "-", color="#dc2626", lw=2.0, label=f"Naive 1.0τ (δ*/ᾱ={part_b['split_naive_1tau']:.3f})")
-    ax2.axhline(1.321, color="#16a34a", linestyle=":", lw=1.2, label="Analytical optimum (1.321)")
+    ax2.plot(iters, part_b["traj_full"], "-", color="#2563eb", lw=3.0, alpha=0.45, label=f"Full 6.6τ (δ/ᾱ={part_b['split_full_6p6tau']:.3f})")
+    ax2.plot(iters, part_b["traj_extrap"], "--", color="#111827", lw=2.0, label=f"Extrap 1.0τ (δ/ᾱ={part_b['split_extrap_1tau']:.3f})")
+    ax2.plot(iters, part_b["traj_naive"], "-", color="#dc2626", lw=2.0, label=f"Naive 1.0τ (δ/ᾱ={part_b['split_naive_1tau']:.3f})")
+    ax2.axhline(1.321, color="#16a34a", linestyle=":", lw=1.2, label="Infinite-time minimum (1.321)")
     ax2.set_xlabel("Adam Iteration")
     ax2.set_ylabel(r"Normalized Pole Split $\delta / \bar{\alpha}$")
-    ax2.set_title("(c) In-the-Loop Optimization (6.6× Faster)", fontsize=10)
+    ax2.set_title("(c) Synthetic optimization — 6.6× sample ratio", fontsize=10)
     ax2.set_ylim(0.5, 2.85)
     ax2.grid(True, linestyle="--", alpha=0.3)
-    ax2.legend(frameon=False, fontsize=8.0, loc="center right")
+    ax2.legend(frameon=False, fontsize=7.6, loc="lower right", ncol=2, columnspacing=0.9)
 
     fig.tight_layout()
     out_png = ROOT / "docs" / "assets" / "phase4_highq_sensitivity.png"

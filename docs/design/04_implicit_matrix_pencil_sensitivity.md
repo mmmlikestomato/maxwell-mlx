@@ -54,7 +54,7 @@ In `maxwell_mlx.extrap.extrapolate_dft_vjp(..., mode="implicit")`, we implement 
 
 Verified on the stress suite (`docs/devlog/07_data/edges.py`):
 - Close two-pole separation at `sv_tol=1e-10`: `sep=0.0004` error dropped from **2.353% → 0.00070%** (**3,375×** reduction); `sep=0.0001` error is **0.00293%**;
-- Noisy single-channel signals (`noise = 0.001..0.3`): exact local IFT VJP matches central FD within **`1.2e-8`–`7.9e-5`**, and outperforms same-fit frozen differentiation by **~2,500×** on the weak-mode benchmark.
+- With noise standard deviations from 0.001 to 0.3, the local implicit VJP agreed with central differences to within 7.95e−5 relative error. A separate three-direction comparison with identical polished fits at step 1e−5 gave a frozen-to-implicit mean error ratio of about 1,151 on `0dc318a` and about 2,500 in the earlier audit. The ratio depends on the differencing step.
 
 ---
 
@@ -70,5 +70,5 @@ Spectral extrapolation cannot bypass information-theoretic limits:
 
 In `examples/03_highq_cavity_extrap.py` (Part B), we demonstrate in-the-loop optimization on a **synthetic analytical** two-pole coupled resonator bandpass filter ($Q = 400$):
 - Truncating the discrete time trace at $T = 1.0\tau$ broadens the two poles so a naive optimizer over-couples the normalized split to $\delta^*/\bar{\alpha} = 2.756$ (vs exact infinite-time discrete optimum $1.321$), producing a **-3.86 dB** center passband dip on the converged spectrum.
-- Embedding `extrapolate_dft_vjp(..., mode="implicit")` inside every Adam step at the **exact same $T = 1.0\tau$** (a **6.6× reduction in required time-domain sample count / FDTD steps** relative to $6.6\tau$) converges to $\delta^*/\bar{\alpha} = 1.361$ (retaining a small **-0.41 dB** center dip, closely matching the $6.6\tau$ reference at **-0.44 dB**).
-- Note: Part B evaluates an analytical ring-down model rather than stepping a 2D FDTD grid inside each iteration, so the **6.6×** factor measures time-series length / step reduction, not end-to-end FDTD wall-clock speedup.
+- With 45 Adam updates, the short-window extrapolated loop finishes at a normalized split of 1.361 with a residual −0.41 dB center dip. The long direct loop finishes at 1.378 with a −0.44 dB dip.
+- The synthetic analytical model uses 2,546 samples for a short record and 16,807 for a long record. The **6.6×** sample ratio does not establish an end-to-end FDTD timing improvement.
