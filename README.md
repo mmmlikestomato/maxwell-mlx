@@ -42,10 +42,30 @@ print(maxwell_mlx.device_summary())
 
 ---
 
+## Benchmarks & Early Results (Apple M3 · 16 GB)
+
+### Phase 1: 2D TMz/TEz FDTD + CPML on Apple M3 Metal GPU
+
+| Grid (`TMz + CPML`, `f32`) | NumPy CPU | MLX Eager | MLX `mx.compile` | Speedup |
+| :--- | ---: | ---: | ---: | ---: |
+| `128×128` | 163.0 Mcells/s | 128.1 Mcells/s | **356.6 Mcells/s** | **2.19×** |
+| `256×256` | 224.4 Mcells/s | 297.1 Mcells/s | **903.7 Mcells/s** | **4.03×** |
+| `512×512` | 242.3 Mcells/s | 275.9 Mcells/s | **792.5 Mcells/s** | **3.27×** |
+| `1024×1024` | 208.0 Mcells/s | 218.4 Mcells/s | **681.9 Mcells/s** | **3.28×** |
+
+- **Physics validation**: CPML reflection **-102.65 dB (TMz)** / **-102.53 dB (TEz)**; PEC cavity $\text{TM}_{11}$ error **0.124%**; discrete Yee symplectic energy drift **$2.05 \times 10^{-7}$**.
+
+<p align="center">
+  <img src="docs/assets/phase1_wave_scattering.gif" width="46%" alt="2D TMz Photonic Nanojet" />
+  <img src="docs/assets/phase1_m3_throughput.png" width="51%" alt="Apple M3 FDTD Throughput" />
+</p>
+
+---
+
 ## Roadmap
 
 - [x] **Phase 0**: Repository scaffolding, lightweight M3 MLX environment, smoke tests & devlog baseline
-- [ ] **Phase 1**: Core Apple MLX 2D TM/TE FDTD + CPML + analytical validation & M3 throughput benchmarks
+- [x] **Phase 1**: Core Apple MLX 2D TM/TE FDTD + CPML + analytical validation (**-102 dB** CPML, **904 Mcells/s** on M3)
 - [ ] **Phase 2**: Memory-wall-free Reverse-Reconstruction Adjoint + freeform 90° waveguide bend showcase
 - [ ] **Phase 3**: Sub-millisecond PNGF engine + fabrication-robust Min-Max power splitter & SVG/GDSII export
 - [ ] **Phase 4**: High-Q resonant FDTD sensitivity delayed-convergence benchmark & implicit-diff extrapolation fix

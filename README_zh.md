@@ -27,9 +27,15 @@ pytest
 
 ---
 
+## 阶段实测成果（Apple M3 · 16 GB）
+
+- **Phase 1（2D FDTD + CPML）**：`mx.compile` 算子融合峰值达 **903.7 Mcells/s**（`256×256`，较 NumPy CPU **4.03×**；`1024×1024` 达 **681.9 Mcells/s / 3.28×**）；CPML 吸收反射低至 **-102.65 dB（TMz）/ -102.53 dB（TEz）**；PEC 腔体 $\text{TM}_{11}$ 误差 **0.124%**；离散 Yee 辛能量漂移 **$2.05 \times 10^{-7}$**。
+
+---
+
 ## 开发进度与留档
 
 - 总体方案与验收标准：[PLAN.md](PLAN.md)
-- 数学推导与架构设计：[docs/design/](docs/design/)
-- 分阶段研发日志与踩坑记录：[docs/devlog/](docs/devlog/)
-- M3 实测性能基准：[benchmarks/](benchmarks/)
+- 数学推导与架构设计：[docs/design/](docs/design/)（已更新 [01_yee_cpml_mlx.md](docs/design/01_yee_cpml_mlx.md)）
+- 分阶段研发日志与踩坑记录：[docs/devlog/](docs/devlog/)（已更新 [00_setup.md](docs/devlog/00_setup.md)、[01_fdtd_mlx.md](docs/devlog/01_fdtd_mlx.md)）
+- M3 实测性能基准：[benchmarks/](benchmarks/)（已更新 [phase1_m3_fdtd.json](benchmarks/phase1_m3_fdtd.json)）
