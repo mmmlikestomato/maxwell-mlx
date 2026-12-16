@@ -25,7 +25,7 @@ Open-source differentiable electromagnetic solvers today are overwhelmingly CUDA
 ## Quickstart (Apple Silicon macOS)
 
 ```bash
-git clone https://github.com/<your-username>/maxwell-mlx.git
+git clone https://github.com/mmmlikestomato/maxwell-mlx.git
 cd maxwell-mlx
 python3 -m venv .venv
 source .venv/bin/activate
@@ -103,7 +103,7 @@ Check `used_extrapolation` and `fallback_reason` before using a completed spectr
 - [x] **Phase 2**: Memory-wall-free Reverse-Reconstruction Adjoint (**flat ~90 MB RAM**, **98.6% hard-binary** broadband 90° bend in **30s**)
 - [x] **Phase 3**: Sub-millisecond PNGF (**2,041× speedup**, **$1.5\times 10^{-14}$** exactness) + **±50 nm Robust Min-Max 50:50 splitter** & **GDSII** export
 - [x] **Phase 4** — MLX cavity sensitivity, implicit VJP and synthetic dual-pole optimization
-- [x] **Peer-Review Audit & Hardening**: Independent `float64`/`complex128` verification & contract fixes ([docs/devlog/05_peer_review_fixes.md](docs/devlog/05_peer_review_fixes.md))
-- [ ] **Phase 5**: Benchmarks, animations, documentation & `v0.1.0` public release
+- [x] **Peer-Review Audit & Hardening**: Independent `float64`/`complex128` verification & contract fixes ([Devlog 05](docs/devlog/05_peer_review_fixes.md), [Devlog 06](docs/devlog/06_cpu_metal.md), [Devlog 07](docs/devlog/07_release_review.md), [Devlog 08](docs/devlog/08_phase4_hardening.md))
+- [x] **Phase 5**: Benchmarks, animations, documentation, dual-backend CI verification & `v0.1.0` public release
 
-See [PLAN.md](PLAN.md) for the full architecture and numerical acceptance criteria, and [docs/devlog/](docs/devlog/) for phase-by-phase engineering logs.
+See [PLAN.md](PLAN.md) for the full architecture and numerical acceptance criteria, [CITATION.cff](CITATION.cff) for citation metadata, and [docs/devlog/](docs/devlog/) for phase-by-phase engineering logs.

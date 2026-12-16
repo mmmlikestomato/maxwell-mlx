@@ -10,7 +10,7 @@ Thank you for your interest in contributing to `maxwell-mlx`! We welcome bug rep
 ## Development Setup
 
 ```bash
-git clone https://github.com/<your-github-username>/maxwell-mlx.git
+git clone https://github.com/mmmlikestomato/maxwell-mlx.git
 cd maxwell-mlx
 python3 -m venv .venv
 source .venv/bin/activate

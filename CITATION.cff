@@ -7,7 +7,7 @@ authors:
     given-names: "Jianqiang"
     affiliation: "University of Kassel, Kassel, Germany"
     # orcid: "https://orcid.org/0000-0000-0000-0000"  # TODO: insert your ORCID before release
-repository-code: "https://github.com/<your-github-username>/maxwell-mlx"
+repository-code: "https://github.com/mmmlikestomato/maxwell-mlx"
 license: MIT
 version: "0.1.0"
 date-released: "2026-12-16"
