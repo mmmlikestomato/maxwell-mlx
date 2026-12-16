@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
+import pytest
 
 from maxwell_mlx.core import GaussianPulse, PointProbe2D, PointSource2D, YeeGrid2D
 from maxwell_mlx.extrap import (
@@ -51,54 +52,181 @@ def test_matrix_pencil_recovers_coupled_two_pole_spectrum_from_short_record():
     assert rel_err_extrap < 1e-5, f"Extrapolated spectrum error too large: {rel_err_extrap:.3e}"
 
 
-def test_implicit_diff_vjp_exact_on_noisy_weak_signal_and_beats_frozen():
-    """Verify exact implicit-diff VJP matches central FD (< 1e-6) even with residual noise where frozen fails."""
+@pytest.fixture(scope="module")
+def polished_errors():
+    """Compare derivatives on identical fitted poles, residues and output cotangent."""
     rng = np.random.default_rng(42)
-    dt = 0.05
-    f0, q0 = 0.65, 250.0
-    s0 = -(math.pi * f0 / q0) + 2j * math.pi * f0
-    n_steps = 400
-    t = np.arange(n_steps, dtype=np.float64) * dt
+    dt, f0 = 0.05, 0.65
+    t = np.arange(400) * dt
+    y = np.exp((-np.pi * f0 / 250 + 2j * np.pi * f0) * t + 0.2j).real
+    y = y + 0.03 * rng.standard_normal(t.size)
+    freqs = np.array([f0, f0 * 1.005])
+    opts = dict(window_start_frac=0.4, decimate=2, sv_tol=1e-2, max_poles=2, polish=True)
+    fit = extrapolate_dft(y, dt, freqs, **opts)
+    assert fit.used_extrapolation and fit.retained_rank == 2
 
-    # Add realistic non-modeled weak background residual (e.g., weak-port transient/noise)
-    # where the 1-term frozen derivative drops the 2nd-order curvature term!
-    y = np.real(1.0 * np.exp(s0 * t + 0.2j)) + 0.03 * rng.standard_normal(n_steps)
-    freqs = np.array([f0, f0 * 1.005], dtype=np.float64)
+    def objective(signal):
+        result = extrapolate_dft(signal, dt, freqs, **opts)
+        assert result.retained_rank == fit.retained_rank
+        return np.sum(np.abs(result.dft_completed) ** 2)
 
-    def eval_obj(y_sig: np.ndarray, polish: bool) -> float:
-        r = extrapolate_dft(y_sig, dt, freqs, window_start_frac=0.4, decimate=2, sv_tol=1e-2, max_poles=2, polish=polish)
-        return float(np.sum(np.abs(r.dft_completed) ** 2))
+    gradients = {}
+    for mode in ("implicit", "frozen"):
+        result, gradients[mode] = extrapolate_dft_vjp(
+            y, dt, freqs, 2 * fit.dft_completed, mode=mode, **opts
+        )
+        for field in ("lambdas", "residues", "dft_completed"):
+            np.testing.assert_array_equal(getattr(result, field), getattr(fit, field))
 
-    # 1. Compute exact implicit-diff VJP
-    r_imp = extrapolate_dft(y, dt, freqs, window_start_frac=0.4, decimate=2, sv_tol=1e-2, max_poles=2, polish=True)
-    _, bar_y_imp = extrapolate_dft_vjp(
-        y, dt, freqs, 2.0 * r_imp.dft_completed, window_start_frac=0.4, decimate=2, sv_tol=1e-2, max_poles=2, mode="implicit"
-    )
-    # 2. Compute 1-term frozen-derivative baseline
-    _, bar_y_frz = extrapolate_dft_vjp(
-        y, dt, freqs, 2.0 * r_imp.dft_completed, window_start_frac=0.4, decimate=2, sv_tol=1e-2, max_poles=2, mode="frozen"
-    )
-
-    # Check directional derivative along 3 random perturbations against float64 central FD
-    delta = 1e-5
-    imp_errs, frz_errs = [], []
+    h = 1e-5
+    errors = {mode: [] for mode in gradients}
     for _ in range(3):
-        d = rng.standard_normal(n_steps)
-        d /= np.linalg.norm(d)
-        fd = (eval_obj(y + delta * d, polish=True) - eval_obj(y - delta * d, polish=True)) / (2.0 * delta)
-        imp_errs.append(abs(float(np.dot(bar_y_imp, d)) - fd) / abs(fd))
-        frz_errs.append(abs(float(np.dot(bar_y_frz, d)) - fd) / abs(fd))
+        direction = rng.standard_normal(t.size)
+        direction /= np.linalg.norm(direction)
+        fd = (objective(y + h * direction) - objective(y - h * direction)) / (2 * h)
+        for mode, gradient in gradients.items():
+            errors[mode].append(abs(gradient @ direction / fd - 1))
+    return errors
 
-    assert max(imp_errs) < 1e-5, f"Implicit-diff VJP error too large: {imp_errs} (frozen={frz_errs})"
-    # Exact implicit-diff VJP beats the 1-term frozen derivative by > 10,000x on noisy weak signals
-    assert np.mean(imp_errs) < 1e-4 * np.mean(frz_errs)
+
+def test_implicit_vjp_matches_polished_objective_fd(polished_errors):
+    assert max(polished_errors["implicit"]) < 1e-5
+
+
+def test_implicit_vjp_beats_frozen_on_identical_fit(polished_errors):
+    # The measured ratio depends on the FD step. Require a clear margin, not a quoted ratio.
+    assert 100 * np.mean(polished_errors["implicit"]) < np.mean(polished_errors["frozen"])
+
+
+@pytest.mark.parametrize("case", ["dc", "zero", "undamped", "nondecay", "short"])
+def test_direct_only_forward_and_transpose(case):
+    dt = 0.05
+    t = np.arange(5 if case == "short" else 128) * dt
+    wave = np.cos(2 * np.pi * 0.65 * t)
+    y = {
+        "dc": np.ones_like(t),
+        "zero": np.zeros_like(t),
+        "undamped": wave,
+        "nondecay": np.exp(1e-5 * t) * wave,
+        "short": wave,
+    }[case]
+    reason = {"zero": "zero_signal", "short": "window_too_short"}.get(case, "unresolved_decay")
+    freqs = np.array([0.0, 0.65])
+    seed = np.array([0.3 + 0.7j, -0.5 + 0.2j])
+    dft = dt * np.exp(-2j * np.pi * freqs[:, None] * t)
+    forward = extrapolate_dft(y, dt, freqs)
+    for mode in ("implicit", "frozen"):
+        result, grad = extrapolate_dft_vjp(y, dt, freqs, seed, mode=mode)
+        for r in (forward, result):
+            assert not r.used_extrapolation and r.fallback_reason == reason
+            assert r.retained_rank == len(r.lambdas) == 0
+            assert np.isposinf(r.min_window_decay_observed)
+            assert r.hessian_cond is None and r.stationarity_grad_norm is None
+            np.testing.assert_array_equal(r.dft_tail, np.zeros_like(r.dft_direct))
+            np.testing.assert_array_equal(r.dft_completed, r.dft_direct)
+            np.testing.assert_allclose(r.dft_direct[:, 0], dft @ y, rtol=1e-13, atol=1e-14)
+        np.testing.assert_allclose(grad, (dft.conj().T @ seed).real, rtol=1e-13, atol=1e-14)
+
+
+@pytest.mark.parametrize(
+    "damping, separation",
+    [(1e-3, None), (1e-4, None), (1e-5, None), (1e-7, None), (0.01, 0.0004), (0.01, 0.0001)],
+)
+def test_resolved_pole_sensitivity(damping, separation):
+    """Move the first cosine's frequency while keeping the probe and second mode fixed."""
+    dt, f, phase = 0.05, 0.65, 0.21
+    t = np.arange(400) * dt
+    pole = np.exp((-damping + 2j * np.pi * f) * t + 1j * phase)
+    y = pole.real.copy()
+    dy = (2j * np.pi * t * pole).real
+    paired = separation is not None
+    if paired:
+        y += 0.7 * np.exp((-damping + 2j * np.pi * (f + separation)) * t + 1j * phase).real
+
+    # Differentiate both signed-frequency geometric series for Im(DFT).
+    signs = np.array([1, -1])
+    z = np.exp(dt * (-damping + 2j * np.pi * (signs * f - f)))
+    c = 0.5 * dt * np.exp(1j * signs * phase)
+    exact = (c * (2j * np.pi * dt) * signs * z / (1 - z) ** 2).sum().imag
+    rank = 4 if paired else 2
+    opts = dict(window_start_frac=0.4, sv_tol=1e-10 if paired else 1e-5, max_poles=rank)
+    freqs = np.array([f])
+    r, g = extrapolate_dft_vjp(y, dt, freqs, np.array([1j]), mode="implicit", **opts)
+    assert r.used_extrapolation and r.fallback_reason is None
+    assert r.retained_rank == len(r.lambdas) == rank
+    assert 1e-8 <= r.min_window_decay_observed < np.inf
+    assert 1 <= r.hessian_cond < np.inf
+    assert 0 <= r.stationarity_grad_norm < np.inf
+    assert abs(g @ dy / exact - 1) < (1e-4 if paired else 1e-7)
+    if paired:
+        h = 1e-7
+        plus = extrapolate_dft(y + h * dy, dt, freqs, **opts)
+        minus = extrapolate_dft(y - h * dy, dt, freqs, **opts)
+        assert plus.retained_rank == minus.retained_rank == rank
+        fd = (plus.dft_completed - minus.dft_completed)[0, 0].imag / (2 * h)
+        assert abs(g @ dy / fd - 1) < 1e-4
+
+
+@pytest.mark.parametrize("noise", [0.001, 0.01, 0.1, 0.3])
+def test_noisy_fit_local_vjp(noise):
+    """Keep the noise realization fixed when differentiating the fitted spectrum."""
+    dt, f = 0.05, 0.65
+    t = np.arange(400) * dt
+    pole = np.exp((-0.01 + 2j * np.pi * f) * t + 0.21j)
+    y = pole.real + noise * np.random.default_rng(42).standard_normal(t.size)
+    dy = (2j * np.pi * t * pole).real
+    freqs = np.array([f])
+    opts = dict(window_start_frac=0.4, max_poles=2, sv_tol=1e-5, polish=True)
+    result, grad = extrapolate_dft_vjp(y, dt, freqs, np.array([1j]), **opts)
+    h = 1e-7
+    plus = extrapolate_dft(y + h * dy, dt, freqs, **opts)
+    minus = extrapolate_dft(y - h * dy, dt, freqs, **opts)
+    assert result.retained_rank == plus.retained_rank == minus.retained_rank == 2
+    fd = (plus.dft_completed - minus.dft_completed)[0, 0].imag / (2 * h)
+    assert abs(grad @ dy / fd - 1) < 1e-4
+
+
+@pytest.mark.parametrize(
+    "case, exception, message",
+    [
+        ("imaginary", TypeError, "real-valued"),
+        ("invalid_mode", ValueError, "mode"),
+        ("negative_window", ValueError, "window_start_frac"),
+        ("empty_window", ValueError, "window_start_frac"),
+        ("negative_dt", ValueError, "dt"),
+        ("wrong_channels", ValueError, "cotangent"),
+        ("wrong_freqs", ValueError, "cotangent"),
+    ],
+)
+@pytest.mark.filterwarnings("error")
+def test_extrapolation_rejects_invalid_input_without_warning(case, exception, message):
+    t = np.arange(128) * 0.05
+    y = np.exp(-0.05 * t) * np.cos(2 * np.pi * 0.65 * t)
+    dt = -0.05 if case == "negative_dt" else 0.05
+    freqs = np.array([0.65])
+    seed = np.ones(2 if case == "wrong_freqs" else 1)
+    opts = {}
+    if case == "imaginary":
+        y = 1j * y
+    elif case == "wrong_channels":
+        y = np.column_stack([y, 2 * y])
+    elif case == "invalid_mode":
+        opts["mode"] = "typo"
+    elif case in ("negative_window", "empty_window"):
+        opts["window_start_frac"] = -1.0 if case == "negative_window" else 1.0
+
+    if case in ("imaginary", "negative_window", "empty_window", "negative_dt"):
+        with pytest.raises(exception, match=message):
+            extrapolate_dft(y, dt, freqs, **opts)
+    with pytest.raises(exception, match=message):
+        extrapolate_dft_vjp(y, dt, freqs, seed, **opts)
 
 
 def test_mlx_2d_highq_cavity_delayed_convergence_and_extrapolation():
     """Verify (1+T/tau)*exp(-T/tau) delayed sensitivity convergence on MLX 2D FDTD high-Q cavity."""
     # 2D lossy dielectric-filled PEC cavity (paralleling arXiv:2610.28496 Fig. 2b)
     dx = 0.05
-    nx, ny = 29, 25  # Lx = 1.4, Ly = 1.2 -> f11 ~ 0.369, Q=200 -> tau = 172 (~5100 steps/tau)
+    nx, ny = 29, 25  # Lx = 1.4, Ly = 1.2 -> f11 ~ 0.369, Q=160 -> tau = 137.66 (~4099 steps/tau)
     grid = YeeGrid2D(nx=nx, ny=ny, dx=dx, courant=0.95, npml_x=0, npml_y=0)
     eps_bg = 2.2
     f11 = (1.0 / (2.0 * math.sqrt(eps_bg))) * math.sqrt((1.0 / grid.lx) ** 2 + (1.0 / grid.ly) ** 2)
@@ -129,6 +257,7 @@ def test_mlx_2d_highq_cavity_delayed_convergence_and_extrapolation():
     r_id = extrapolate_dft(
         y0_ref[:12000], grid.dt, np.array([f11]), window_start_frac=0.5, decimate=8, sv_tol=1e-4, max_poles=12
     )
+    assert r_id.used_extrapolation
     idx_dom = int(np.argmin(np.abs(r_id.frequencies - f11)))
     f_res = float(r_id.frequencies[idx_dom])
     tau = float(r_id.decay_taus[idx_dom])
@@ -162,6 +291,7 @@ def test_mlx_2d_highq_cavity_delayed_convergence_and_extrapolation():
     em = extrapolate_dft(
         ym_ref[:n_short], grid.dt, np.array([f_res]), window_start_frac=win_frac, decimate=6, sv_tol=1e-5, max_poles=14
     )
+    assert ep.used_extrapolation and em.used_extrapolation
     dy_extrap = complex((ep.dft_completed[0, 0] - em.dft_completed[0, 0]) / (2.0 * dp))
     err_g_extrap = abs(dy_extrap - dy_inf) / abs(dy_inf)
 
