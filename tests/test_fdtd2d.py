@@ -192,3 +192,55 @@ def test_compiled_matches_eager_and_dft_monitor():
         [np.sum(res_comp.probes["p"] * np.exp(-2j * np.pi * f * t)) * grid.dt for f in freqs]
     )
     np.testing.assert_allclose(res_comp.dft["line"][:, 2], manual_dft, rtol=1e-4, atol=1e-5)
+
+
+def test_fdtd2d_contracts_cfl_pec_sources_and_unique_names():
+    """Verify peer-review contract fixes: material CFL, physical current sources, TE order, PEC, unique names."""
+    import pytest
+    from maxwell_mlx.core import LineSource2D
+
+    class _Impulse:
+        def sample(self, t: np.ndarray) -> np.ndarray:
+            return (np.arange(len(t)) == 0).astype(np.float64)
+
+    grid = YeeGrid2D(nx=33, ny=33, dx=0.05, courant=0.95, npml_x=0, npml_y=0)
+    src = PointSource2D(16, 16, _Impulse())
+    line = LineSource2D(16, slice(15, 18), _Impulse())
+
+    # 1. Material-aware CFL stability guard (eps_r=0.25 violates courant=0.95)
+    for pol in ("TMz", "TEz"):
+        with pytest.raises(ValueError, match="CFL"):
+            FDTD2D(grid, eps_r=0.25, polarization=pol)
+
+    # 2. Physical current source scaling & TEz H-before-E update order
+    dt = grid.dt
+    exp_tmz = -dt / (4.0 + 0.5 * 10.0 * dt)
+    exp_tez = -dt / 2.0
+    for s in (src, line):
+        f_tm = FDTD2D(grid, eps_r=4.0, mu_r=2.0, sigma_e=10.0, polarization="TMz").run(1, [s]).final_fields
+        assert np.isclose(f_tm["Ez"][16, 16], exp_tmz, rtol=1e-6)
+
+        f_te = FDTD2D(grid, eps_r=4.0, mu_r=2.0, sigma_e=10.0, polarization="TEz").run(1, [s]).final_fields
+        assert np.isclose(f_te["Hz"][16, 16], exp_tez, rtol=1e-6)
+        assert float(np.max(np.abs(f_te["Ex"]))) > 0.0
+
+    # Legacy additive mode remains explicitly selectable
+    f_add = FDTD2D(grid, eps_r=4.0, polarization="TMz", source_mode="additive").run(1, [src]).final_fields
+    assert np.isclose(f_add["Ez"][16, 16], dt, rtol=1e-6)
+
+    # 3. Reject TMz source on outer PEC boundary
+    with pytest.raises(ValueError, match="PEC"):
+        FDTD2D(grid, polarization="TMz").run(1, [PointSource2D(0, 16, _Impulse())])
+
+    # 4. Reject duplicate probe & DFT monitor names
+    with pytest.raises(ValueError, match="Duplicate probe"):
+        FDTD2D(grid).run(2, [src], probes=[PointProbe2D("p", 16, 16), PointProbe2D("p", 20, 16)])
+    with pytest.raises(ValueError, match="Duplicate DFT"):
+        FDTD2D(grid).run(
+            2,
+            [src],
+            dft_monitors=[
+                LineDFTMonitor2D("m", 16, slice(15, 18), np.array([1.0])),
+                LineDFTMonitor2D("m", 20, slice(15, 18), np.array([1.0])),
+            ],
+        )

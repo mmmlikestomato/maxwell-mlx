@@ -48,26 +48,36 @@ class FDFDGrid2D:
 
 
 def _stretched_s_1d(
-    n: int,
+    n_nodes: int,
     d_cell: float,
     npml: int,
     omega: float,
     order: float,
     r0: float,
-    half_shift: float = 0.0,
+    *,
+    edges: bool = False,
 ) -> np.ndarray:
     """Compute complex stretched-coordinate PML factor s(u) = 1 + sigma(u)/(j*omega).
 
     Uses the standard e^{+j*omega*t} convention (s = 1 - j*sigma/omega) so outgoing
     waves decay exponentially inside the PML.
-    """
-    coords = np.arange(n, dtype=np.float64) + half_shift
-    if npml <= 0:
-        return np.ones(n, dtype=np.complex128)
 
-    depth = np.zeros(n, dtype=np.float64)
+    When ``edges=False``, evaluates on the ``n_nodes`` integer E-nodes at
+    ``u = 0, 1, ..., n_nodes - 1``.
+    When ``edges=True``, evaluates on the ``n_nodes + 1`` staggered H half-edges at
+    ``u = -0.5, 0.5, ..., n_nodes - 0.5`` (symmetric across both PEC walls).
+    """
+    if edges:
+        coords = np.arange(n_nodes + 1, dtype=np.float64) - 0.5
+    else:
+        coords = np.arange(n_nodes, dtype=np.float64)
+
+    if npml <= 0:
+        return np.ones(coords.size, dtype=np.complex128)
+
+    depth = np.zeros(coords.size, dtype=np.float64)
     left = coords < npml
-    right_start = (n - 1) - npml
+    right_start = (n_nodes - 1) - npml
     right = coords > right_start
     depth[left] = (npml - coords[left]) / float(npml)
     depth[right] = (coords[right] - right_start) / float(npml)
@@ -85,30 +95,30 @@ def build_tmz_curl_operator(grid: FDFDGrid2D, freq: float) -> sp.csc_matrix:
 
     Satisfies:
         (D_curl - k0^2 * diag(eps_r)) * Ez = b
-    with Dirichlet (PEC) boundary outside the PML rim.
+    with symmetric homogeneous Dirichlet (PEC) boundary at both walls (-1 and n).
     """
     assert grid.dy is not None
     omega = 2.0 * math.pi * freq
     nx, ny = grid.nx, grid.ny
     dx, dy = grid.dx, grid.dy
 
-    sx_e = _stretched_s_1d(nx, dx, grid.npml_x, omega, grid.pml_order, grid.pml_r0, half_shift=0.0)
-    sx_h = _stretched_s_1d(nx, dx, grid.npml_x, omega, grid.pml_order, grid.pml_r0, half_shift=0.5)
-    sy_e = _stretched_s_1d(ny, dy, grid.npml_y, omega, grid.pml_order, grid.pml_r0, half_shift=0.0)
-    sy_h = _stretched_s_1d(ny, dy, grid.npml_y, omega, grid.pml_order, grid.pml_r0, half_shift=0.5)
+    sx_e = _stretched_s_1d(nx, dx, grid.npml_x, omega, grid.pml_order, grid.pml_r0, edges=False)
+    sx_h = _stretched_s_1d(nx, dx, grid.npml_x, omega, grid.pml_order, grid.pml_r0, edges=True)
+    sy_e = _stretched_s_1d(ny, dy, grid.npml_y, omega, grid.pml_order, grid.pml_r0, edges=False)
+    sy_h = _stretched_s_1d(ny, dy, grid.npml_y, omega, grid.pml_order, grid.pml_r0, edges=True)
 
-    # 1D forward difference D_f (i+1/2) and backward difference D_b (i) with zero boundary outside [0, n-1]
-    # Note: -D_b * D_f is the positive-semidefinite discrete -d^2/dx^2 operator
+    # 1D forward incidence D_f ((n+1) x n) on half-edges [-0.5 .. n-0.5] and its exact
+    # negative transpose D_b = -D_f^T (n x (n+1)), enforcing symmetric PEC walls u[-1]=u[n]=0.
     inv_sx_e = sp.diags(1.0 / sx_e, format="csc")
     inv_sx_h = sp.diags(1.0 / sx_h, format="csc")
-    df_x = sp.diags([-1.0, 1.0], [0, 1], shape=(nx, nx), format="csc") / dx
-    db_x = sp.diags([-1.0, 1.0], [-1, 0], shape=(nx, nx), format="csc") / dx
+    df_x = sp.diags([-1.0, 1.0], [-1, 0], shape=(nx + 1, nx), format="csc") / dx
+    db_x = -df_x.T.tocsc()
     op_x = -(inv_sx_e @ db_x @ inv_sx_h @ df_x)
 
     inv_sy_e = sp.diags(1.0 / sy_e, format="csc")
     inv_sy_h = sp.diags(1.0 / sy_h, format="csc")
-    df_y = sp.diags([-1.0, 1.0], [0, 1], shape=(ny, ny), format="csc") / dy
-    db_y = sp.diags([-1.0, 1.0], [-1, 0], shape=(ny, ny), format="csc") / dy
+    df_y = sp.diags([-1.0, 1.0], [-1, 0], shape=(ny + 1, ny), format="csc") / dy
+    db_y = -df_y.T.tocsc()
     op_y = -(inv_sy_e @ db_y @ inv_sy_h @ df_y)
 
     # 2D Kronecker sum with C-order flattening: idx(i, j) = i * ny + j

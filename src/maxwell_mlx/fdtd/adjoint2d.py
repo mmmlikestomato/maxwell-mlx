@@ -22,6 +22,7 @@ from __future__ import annotations
 import math
 import time
 from dataclasses import dataclass
+from typing import Literal
 
 import mlx.core as mx
 import numpy as np
@@ -29,7 +30,7 @@ import numpy as np
 from maxwell_mlx.core.cpml import CPMLCoeffs2D, CPMLParams, build_cpml_2d
 from maxwell_mlx.core.grid import YeeGrid2D
 from maxwell_mlx.core.sources import LineSource2D, PointSource2D, UnidirectionalModeSource2D
-from maxwell_mlx.fdtd.solver2d import _step_tmz_cpml, _step_tmz_cpml_compiled
+from maxwell_mlx.fdtd.solver2d import SourceMode, _step_tmz_cpml, _step_tmz_cpml_compiled
 
 Source2D = PointSource2D | LineSource2D | UnidirectionalModeSource2D
 
@@ -177,9 +178,11 @@ class ReverseAdjointFDTD2D:
         ``(slice(dx0, dx1), slice(dy0, dy1))`` locating the optimizable permittivity
         region strictly inside the non-PML interior.
     sources : list[Source2D]
-        Soft sources. Note: for exact boundary-only reverse reconstruction without
-        storing interior fields, sources are automatically subtracted during backward
-        reconstruction if they fall inside the reconstruction box.
+        Soft sources. ``PointSource2D`` and ``LineSource2D`` sources may lie outside or
+        inside ``design_slice`` (internal injections are undone exactly during backward
+        reconstruction). ``UnidirectionalModeSource2D`` must lie outside ``design_slice``
+        (including its magnetic Huygens interface). All sources must lie strictly inside
+        the outer PEC walls.
     objective : ModeOverlapObjective
         Multi-frequency complex mode-overlap objective on a 1D monitor slice.
     cpml_params : CPMLParams, optional
@@ -190,6 +193,10 @@ class ReverseAdjointFDTD2D:
         to prevent float32 roundoff drift).
     eval_every : int
         Chunked MLX evaluation cadence (default 32).
+    source_mode : {"current", "additive"}
+        Soft-source injection convention for ``PointSource2D`` / ``LineSource2D``:
+        ``"current"`` (default) injects physical ``-dt / eps_r * J_z``; ``"additive"``
+        adds ``+dt * drive`` directly (legacy convention).
     """
 
     def __init__(
@@ -202,9 +209,12 @@ class ReverseAdjointFDTD2D:
         cpml_params: CPMLParams | None = None,
         checkpoint_every: int = 0,
         eval_every: int = 32,
+        source_mode: SourceMode = "current",
     ) -> None:
         if not grid.has_pml:
             raise ValueError("ReverseAdjointFDTD2D currently requires CPML (npml_x, npml_y > 0).")
+        if source_mode not in ("current", "additive"):
+            raise ValueError(f"Unsupported source_mode '{source_mode}'. Choose 'current' or 'additive'.")
         self.grid = grid
         self.design_slice = design_slice
         self.sources = sources
@@ -212,6 +222,7 @@ class ReverseAdjointFDTD2D:
         self.cpml = build_cpml_2d(grid, cpml_params)
         self.checkpoint_every = max(0, int(checkpoint_every))
         self.eval_every = max(1, int(eval_every))
+        self.source_mode: SourceMode = source_mode
 
         # Tight reconstruction box = design_slice (must be strictly inside non-PML region!)
         sx, sy = design_slice
@@ -226,30 +237,100 @@ class ReverseAdjointFDTD2D:
                 f"design_slice y=[{y0},{y1}) must lie strictly inside non-PML y=[{grid.npml_y},{grid.ny-1-grid.npml_y})."
             )
         self.box = (x0, x1, y0, y1)  # Ez interior box [x0:x1, y0:y1] of size (W, H)
+        self._validate_sources()
+
+    def _validate_sources(self) -> None:
+        """Validate source bounds, PEC clearance, and UnidirectionalModeSource2D box clearance."""
+        g = self.grid
+        x0, x1, y0, y1 = self.box
+        for src in self.sources:
+            if isinstance(src, PointSource2D):
+                idx: tuple[slice | int, slice | int] = (src.ix, src.iy)
+            elif isinstance(src, LineSource2D):
+                idx = (src.x_slice, src.y_slice)
+            elif isinstance(src, UnidirectionalModeSource2D):
+                idx = (src.ix, src.y_slice)
+            else:
+                raise TypeError(f"Unsupported source type: {type(src)}")
+
+            mask = np.zeros((g.nx, g.ny), dtype=bool)
+            try:
+                mask[idx] = True
+            except IndexError as exc:
+                raise ValueError(f"Source index {idx} out of bounds for grid {(g.nx, g.ny)}.") from exc
+            if mask[0, :].any() or mask[-1, :].any() or mask[:, 0].any() or mask[:, -1].any():
+                raise ValueError(f"TMz source at {idx} intersects the outer PEC boundary.")
+
+            if isinstance(src, UnidirectionalModeSource2D):
+                if mask[x0:x1, y0:y1].any():
+                    raise ValueError(
+                        "UnidirectionalModeSource2D Ez plane cannot overlap design_slice "
+                        f"[{x0}:{x1}, {y0}:{y1}]."
+                    )
+                hy_idx = src.ix - 1 if src.direction > 0 else src.ix
+                hy_mask = np.zeros((g.nx - 1, g.ny), dtype=bool)
+                hy_mask[hy_idx, src.y_slice] = True
+                if hy_mask[x0 : max(x0, x1 - 1), y0:y1].any():
+                    raise ValueError(
+                        "UnidirectionalModeSource2D Hy interface cannot overlap the interior of "
+                        f"design_slice [{x0}:{x1}, {y0}:{y1}]."
+                    )
 
     def _prepare_sources(
         self, n_steps: int, eps_arr: np.ndarray
     ) -> tuple[
         list[tuple[tuple[slice | int, slice | int], mx.array, mx.array]],
         list[tuple[tuple[int, slice], mx.array, mx.array]],
+        list[tuple[tuple[slice | int, slice | int], mx.array, mx.array]],
     ]:
         g = self.grid
         dt = g.dt
         dx = g.dx
+        x0, x1, y0, y1 = self.box
         times_e = (np.arange(n_steps, dtype=np.float64) + 0.5) * dt
         times_h = np.arange(n_steps, dtype=np.float64) * dt
+        scale_field = (-dt / eps_arr) if self.source_mode == "current" else np.full((g.nx, g.ny), dt, dtype=np.float64)
         post_e = []
         pre_hy = []
+        internal_box_sources = []
         for src in self.sources:
             if isinstance(src, PointSource2D):
+                idx: tuple[slice | int, slice | int] = (src.ix, src.iy)
                 wave = mx.array(src.waveform.sample(times_e), dtype=mx.float32)
-                post_e.append(((src.ix, src.iy), wave, mx.array(dt, dtype=mx.float32)))
+                s_val = float(scale_field[idx])
+                post_e.append((idx, wave, mx.array(s_val, dtype=mx.float32)))
+                if x0 <= src.ix < x1 and y0 <= src.iy < y1:
+                    internal_box_sources.append(
+                        ((src.ix - x0, src.iy - y0), wave, mx.array(-s_val, dtype=mx.float32))
+                    )
             elif isinstance(src, LineSource2D):
-                wave = mx.array(src.waveform.sample(times_e), dtype=mx.float32)
                 idx = (src.x_slice, src.y_slice)
-                dummy = np.empty((g.nx, g.ny), dtype=np.float32)[idx]
-                prof = np.ones_like(dummy) if src.profile is None else np.asarray(src.profile, dtype=np.float32).reshape(dummy.shape)
-                post_e.append((idx, wave, mx.array(prof * dt, dtype=mx.float32)))
+                wave = mx.array(src.waveform.sample(times_e), dtype=mx.float32)
+                scale_sub = np.asarray(scale_field[idx], dtype=np.float64)
+                prof = (
+                    np.ones_like(scale_sub, dtype=np.float64)
+                    if src.profile is None
+                    else np.asarray(src.profile, dtype=np.float64).reshape(scale_sub.shape)
+                )
+                eff_scale = prof * scale_sub
+                post_e.append((idx, wave, mx.array(eff_scale.astype(np.float32))))
+                # Check if any part of this line source intersects the reconstruction box
+                full_scale = np.zeros((g.nx, g.ny), dtype=np.float64)
+                full_scale[idx] = eff_scale
+                box_scale = full_scale[x0:x1, y0:y1]
+                nz = np.nonzero(box_scale)
+                if nz[0].size > 0:
+                    rx0, rx1 = int(nz[0].min()), int(nz[0].max()) + 1
+                    ry0, ry1 = int(nz[1].min()), int(nz[1].max()) + 1
+                    sub = box_scale[rx0:rx1, ry0:ry1]
+                    if rx1 - rx0 == 1 and ry1 - ry0 == 1:
+                        internal_box_sources.append(
+                            ((rx0, ry0), wave, mx.array(-float(sub[0, 0]), dtype=mx.float32))
+                        )
+                    else:
+                        internal_box_sources.append(
+                            ((slice(rx0, rx1), slice(ry0, ry1)), wave, mx.array((-sub).astype(np.float32)))
+                        )
             elif isinstance(src, UnidirectionalModeSource2D):
                 prof = np.asarray(src.profile, dtype=np.float64)
                 eps_line = eps_arr[src.ix, src.y_slice]
@@ -271,7 +352,7 @@ class ReverseAdjointFDTD2D:
                 )
             else:
                 raise TypeError(f"Unsupported source type: {type(src)}")
-        return post_e, pre_hy
+        return post_e, pre_hy, internal_box_sources
 
     def value_and_grad(self, eps_full: np.ndarray, n_steps: int) -> AdjointResult2D:
         """Compute objective value and exact gradient dJ/d(eps_r) on ``design_slice``."""
@@ -286,6 +367,13 @@ class ReverseAdjointFDTD2D:
         eps_arr = np.asarray(eps_full, dtype=np.float64)
         if eps_arr.shape != (g.nx, g.ny):
             raise ValueError(f"Expected eps_full shape {(g.nx, g.ny)}, got {eps_arr.shape}.")
+        if not np.all(np.isfinite(eps_arr)) or np.any(eps_arr <= 0.0):
+            raise ValueError("eps_full must be finite and strictly positive everywhere.")
+        if g.courant >= math.sqrt(float(eps_arr.min())):
+            raise ValueError(
+                f"Material CFL stability violated: grid.courant={g.courant:.4f} >= "
+                f"sqrt(min(eps_r))={math.sqrt(float(eps_arr.min())):.4f}."
+            )
 
         ca_ez = mx.ones((g.nx - 2, g.ny - 2), dtype=mx.float32)
         cb_ez = mx.array(dt / eps_arr[1:-1, 1:-1], dtype=mx.float32)
@@ -295,7 +383,7 @@ class ReverseAdjointFDTD2D:
         ch_y = mx.full((g.nx, g.ny - 1), dt, dtype=mx.float32)
 
         c = self.cpml
-        prep_sources, pre_hy_sources = self._prepare_sources(n_steps, eps_arr)
+        prep_sources, pre_hy_sources, internal_box_sources = self._prepare_sources(n_steps, eps_arr)
 
         # Objective monitor setup
         obj = self.objective
@@ -506,9 +594,13 @@ class ReverseAdjointFDTD2D:
             # 1. Inject objective cotangent at monitor for Ez^{step+1}
             bar_ez = bar_ez.at[obj.x_slice, obj.y_slice].add(adj_mon_src[step])
 
-            # 2. Reconstruct E_z^{step} from E_z^{step+1} and boundary H^{step+1/2} strips
+            # 2. Undo any soft-source injection inside the box before reconstructing E_z^{step}
+            ez_no_src = ez_box
+            for rel_idx, wave_s, neg_scale_s in internal_box_sources:
+                ez_no_src = ez_no_src.at[rel_idx].add(wave_s[step] * neg_scale_s)
+
             ez_prev_box, hx_box, hy_box = _reconstruct_interior_compiled(
-                ez_box,
+                ez_no_src,
                 hx_box,
                 hy_box,
                 hy_left_all[step],
@@ -522,8 +614,12 @@ class ReverseAdjointFDTD2D:
             )
 
             # 3. Accumulate exact gradient contribution:
-            #    dJ/d(eps_r) += -bar_Ez^{step+1} * (Ez^{step+1} - Ez^{step}) / eps_r
-            grad_eps_box = grad_eps_box - bar_ez[x0:x1, y0:y1] * (ez_box - ez_prev_box) * inv_eps_box
+            #    - In "current" mode, Ez^{n+1} = Ez^n + (dt/eps)*(curl_H - J^n),
+            #      so d(Ez^{n+1})/d(eps) = -(Ez^{n+1} - Ez^n) / eps.
+            #    - In "additive" mode, Ez^{n+1} = Ez^n + (dt/eps)*curl_H + dt*J^n,
+            #      so d(Ez^{n+1})/d(eps) = -(Ez_no_src - Ez^n) / eps.
+            delta_ez = (ez_box - ez_prev_box) if self.source_mode == "current" else (ez_no_src - ez_prev_box)
+            grad_eps_box = grad_eps_box - bar_ez[x0:x1, y0:y1] * delta_ez * inv_eps_box
             ez_box = ez_prev_box
 
             # 4. Backpropagate adjoint fields through exact linear transpose of Yee+CPML

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 from dataclasses import dataclass, field
 from typing import Literal
@@ -15,6 +16,7 @@ from maxwell_mlx.core.monitors import LineDFTMonitor2D, PointProbe2D
 from maxwell_mlx.core.sources import LineSource2D, PointSource2D, UnidirectionalModeSource2D
 
 Polarization = Literal["TMz", "TEz"]
+SourceMode = Literal["current", "additive"]
 Source2D = PointSource2D | LineSource2D | UnidirectionalModeSource2D
 
 
@@ -183,11 +185,108 @@ def _step_tez_cpml(
     return hz, ex, ey, psi_hz_x, psi_hz_y, psi_ex_y, psi_ey_x
 
 
+def _step_tez_pec_h(
+    hz: mx.array,
+    ex: mx.array,
+    ey: mx.array,
+    ch_z: mx.array,
+    inv_dx: float,
+    inv_dy: float,
+) -> mx.array:
+    """Magnetic half-step of 2D TEz Yee update (PEC)."""
+    curl_e = (ex[:, 1:] - ex[:, :-1]) * inv_dy - (ey[1:, :] - ey[:-1, :]) * inv_dx
+    return hz + ch_z * curl_e
+
+
+def _step_tez_pec_e(
+    hz: mx.array,
+    ex: mx.array,
+    ey: mx.array,
+    ca_ex: mx.array,
+    cb_ex: mx.array,
+    ca_ey: mx.array,
+    cb_ey: mx.array,
+    inv_dx: float,
+    inv_dy: float,
+) -> tuple[mx.array, mx.array]:
+    """Electric half-step of 2D TEz Yee update (PEC)."""
+    ex_int = ca_ex * ex[:, 1:-1] + cb_ex * ((hz[:, 1:] - hz[:, :-1]) * inv_dy)
+    ey_int = ca_ey * ey[1:-1, :] - cb_ey * ((hz[1:, :] - hz[:-1, :]) * inv_dx)
+    ex = mx.pad(ex_int, ((0, 0), (1, 1)))
+    ey = mx.pad(ey_int, ((1, 1), (0, 0)))
+    return ex, ey
+
+
+def _step_tez_cpml_h(
+    hz: mx.array,
+    ex: mx.array,
+    ey: mx.array,
+    psi_hz_x: mx.array,
+    psi_hz_y: mx.array,
+    ch_z: mx.array,
+    b_hx: mx.array,
+    a_hx: mx.array,
+    inv_k_hx: mx.array,
+    b_hy: mx.array,
+    a_hy: mx.array,
+    inv_k_hy: mx.array,
+    inv_dx: float,
+    inv_dy: float,
+) -> tuple[mx.array, mx.array, mx.array]:
+    """Magnetic half-step of 2D TEz Yee update with CPML."""
+    dex_dy = (ex[:, 1:] - ex[:, :-1]) * inv_dy
+    psi_hz_y = b_hy * psi_hz_y + a_hy * dex_dy
+
+    dey_dx = (ey[1:, :] - ey[:-1, :]) * inv_dx
+    psi_hz_x = b_hx * psi_hz_x + a_hx * dey_dx
+
+    curl_e = (dex_dy * inv_k_hy + psi_hz_y) - (dey_dx * inv_k_hx + psi_hz_x)
+    hz = hz + ch_z * curl_e
+    return hz, psi_hz_x, psi_hz_y
+
+
+def _step_tez_cpml_e(
+    hz: mx.array,
+    ex: mx.array,
+    ey: mx.array,
+    psi_ex_y: mx.array,
+    psi_ey_x: mx.array,
+    ca_ex: mx.array,
+    cb_ex: mx.array,
+    ca_ey: mx.array,
+    cb_ey: mx.array,
+    b_ex: mx.array,
+    a_ex: mx.array,
+    inv_k_ex: mx.array,
+    b_ey: mx.array,
+    a_ey: mx.array,
+    inv_k_ey: mx.array,
+    inv_dx: float,
+    inv_dy: float,
+) -> tuple[mx.array, mx.array, mx.array, mx.array]:
+    """Electric half-step of 2D TEz Yee update with CPML."""
+    dhz_dy = (hz[:, 1:] - hz[:, :-1]) * inv_dy
+    psi_ex_y = b_ey * psi_ex_y + a_ey * dhz_dy
+    ex_int = ca_ex * ex[:, 1:-1] + cb_ex * (dhz_dy * inv_k_ey + psi_ex_y)
+
+    dhz_dx = (hz[1:, :] - hz[:-1, :]) * inv_dx
+    psi_ey_x = b_ex * psi_ey_x + a_ex * dhz_dx
+    ey_int = ca_ey * ey[1:-1, :] - cb_ey * (dhz_dx * inv_k_ex + psi_ey_x)
+
+    ex = mx.pad(ex_int, ((0, 0), (1, 1)))
+    ey = mx.pad(ey_int, ((1, 1), (0, 0)))
+    return ex, ey, psi_ex_y, psi_ey_x
+
+
 # Compiled versions for Metal GPU kernel fusion
 _step_tmz_pec_compiled = mx.compile(_step_tmz_pec)
 _step_tmz_cpml_compiled = mx.compile(_step_tmz_cpml)
 _step_tez_pec_compiled = mx.compile(_step_tez_pec)
 _step_tez_cpml_compiled = mx.compile(_step_tez_cpml)
+_step_tez_pec_h_compiled = mx.compile(_step_tez_pec_h)
+_step_tez_pec_e_compiled = mx.compile(_step_tez_pec_e)
+_step_tez_cpml_h_compiled = mx.compile(_step_tez_cpml_h)
+_step_tez_cpml_e_compiled = mx.compile(_step_tez_cpml_e)
 
 
 def _as_grid_array(val: float | np.ndarray | mx.array | None, shape: tuple[int, int], default: float) -> np.ndarray:
@@ -244,11 +343,15 @@ class FDTD2D:
         cpml_params: CPMLParams | None = None,
         compiled: bool = True,
         eval_every: int = 32,
+        source_mode: SourceMode = "current",
     ) -> None:
         if polarization not in ("TMz", "TEz"):
             raise ValueError(f"Unsupported polarization '{polarization}'. Choose 'TMz' or 'TEz'.")
+        if source_mode not in ("current", "additive"):
+            raise ValueError(f"Unsupported source_mode '{source_mode}'. Choose 'current' or 'additive'.")
         self.grid = grid
         self.polarization: Polarization = polarization
+        self.source_mode: SourceMode = source_mode
         self.compiled = compiled
         self.eval_every = max(1, int(eval_every))
 
@@ -257,16 +360,30 @@ class FDTD2D:
         self.sigma_e = _as_grid_array(sigma_e, shape, 0.0)
         self.mu_r = _as_grid_array(mu_r, shape, 1.0)
 
+        if not (
+            np.all(np.isfinite(self.eps_r))
+            and np.all(np.isfinite(self.mu_r))
+            and np.all(np.isfinite(self.sigma_e))
+        ):
+            raise ValueError("eps_r, mu_r, and sigma_e must contain finite values.")
         if np.any(self.eps_r <= 0.0) or np.any(self.mu_r <= 0.0):
             raise ValueError("eps_r and mu_r must be strictly positive everywhere.")
         if np.any(self.sigma_e < 0.0):
             raise ValueError("sigma_e must be non-negative everywhere.")
+
+        min_wave_index = math.sqrt(float(self.eps_r.min() * self.mu_r.min()))
+        if grid.courant >= min_wave_index:
+            raise ValueError(
+                f"Material CFL stability violated: grid.courant={grid.courant:.4f} >= "
+                f"sqrt(min(eps_r)*min(mu_r))={min_wave_index:.4f}. Reduce grid.courant."
+            )
 
         dt = grid.dt
         if polarization == "TMz":
             self._ca_ez, self._cb_ez = _loss_coeffs(
                 self.eps_r[1:-1, 1:-1], self.sigma_e[1:-1, 1:-1], dt
             )
+            self._cb_ez_full = dt / (self.eps_r + 0.5 * self.sigma_e * dt)
             mu_hx = 0.5 * (self.mu_r[:, :-1] + self.mu_r[:, 1:])
             mu_hy = 0.5 * (self.mu_r[:-1, :] + self.mu_r[1:, :])
             self._ch_y = mx.array(dt / mu_hx, dtype=mx.float32)
@@ -283,9 +400,21 @@ class FDTD2D:
             mu_hz = 0.25 * (
                 self.mu_r[:-1, :-1] + self.mu_r[1:, :-1] + self.mu_r[:-1, 1:] + self.mu_r[1:, 1:]
             )
-            self._ch_z = mx.array(dt / mu_hz, dtype=mx.float32)
+            self._ch_z_np = dt / mu_hz
+            self._ch_z = mx.array(self._ch_z_np, dtype=mx.float32)
 
         self.cpml: CPMLCoeffs2D | None = build_cpml_2d(grid, cpml_params) if grid.has_pml else None
+
+    def _validate_tmz_interior(self, idx: tuple[slice | int, slice | int]) -> None:
+        """Reject TMz sources intersecting the outer PEC rim (x=0, nx-1 or y=0, ny-1)."""
+        nx, ny = self.grid.nx, self.grid.ny
+        mask = np.zeros((nx, ny), dtype=bool)
+        try:
+            mask[idx] = True
+        except IndexError as exc:
+            raise ValueError(f"Source index {idx} out of bounds for grid {(nx, ny)}.") from exc
+        if mask[0, :].any() or mask[-1, :].any() or mask[:, 0].any() or mask[:, -1].any():
+            raise ValueError(f"TMz source at {idx} intersects the outer PEC boundary.")
 
     def _prepare_sources(
         self, sources: list[Source2D], n_steps: int, primary_shape: tuple[int, int]
@@ -295,30 +424,52 @@ class FDTD2D:
     ]:
         """Pre-sample source waveforms and spatial profiles on the MLX device.
 
-        Returns ``(post_primary_injections, pre_hy_injections)``.
+        In ``source_mode='current'`` (default):
+            - TMz injects physical electric current ``Ez -= cb_ez * J_z(t_{n+1/2})``
+            - TEz injects physical magnetic current ``Hz -= ch_z * M_z(t_n)`` before E update
+        In ``source_mode='additive'`` (legacy):
+            - Adds ``+dt * drive(t_{n+1/2})`` directly to primary field after step.
+
+        Returns ``(primary_injections, pre_hy_injections)``.
         """
         dt = self.grid.dt
         dx = self.grid.dx
         times_e = (np.arange(n_steps, dtype=np.float64) + 0.5) * dt
         times_h = np.arange(n_steps, dtype=np.float64) * dt
-        post_e = []
+        is_current = self.source_mode == "current"
+        if is_current:
+            scale_field = -self._cb_ez_full if self.polarization == "TMz" else -self._ch_z_np
+            sample_times = times_e if self.polarization == "TMz" else times_h
+        else:
+            scale_field = np.full(primary_shape, dt, dtype=np.float64)
+            sample_times = times_e
+
+        primary_inj = []
         pre_hy = []
         for src in sources:
             if isinstance(src, PointSource2D):
-                wave = mx.array(src.waveform.sample(times_e), dtype=mx.float32)
-                post_e.append(((src.ix, src.iy), wave, mx.array(dt, dtype=mx.float32)))
+                idx: tuple[slice | int, slice | int] = (src.ix, src.iy)
+                if self.polarization == "TMz":
+                    self._validate_tmz_interior(idx)
+                elif not (0 <= src.ix < primary_shape[0] and 0 <= src.iy < primary_shape[1]):
+                    raise ValueError(f"TEz source at {idx} out of bounds for Hz shape {primary_shape}.")
+                wave = mx.array(src.waveform.sample(sample_times), dtype=mx.float32)
+                primary_inj.append((idx, wave, mx.array(float(scale_field[idx]), dtype=mx.float32)))
             elif isinstance(src, LineSource2D):
-                wave = mx.array(src.waveform.sample(times_e), dtype=mx.float32)
                 idx = (src.x_slice, src.y_slice)
-                dummy = np.empty(primary_shape, dtype=np.float32)[idx]
+                if self.polarization == "TMz":
+                    self._validate_tmz_interior(idx)
+                scale_sub = np.asarray(scale_field[idx], dtype=np.float64)
+                wave = mx.array(src.waveform.sample(sample_times), dtype=mx.float32)
                 if src.profile is None:
-                    prof = np.ones_like(dummy, dtype=np.float32)
+                    prof = np.ones_like(scale_sub, dtype=np.float64)
                 else:
-                    prof = np.asarray(src.profile, dtype=np.float32).reshape(dummy.shape)
-                post_e.append((idx, wave, mx.array(prof * dt, dtype=mx.float32)))
+                    prof = np.asarray(src.profile, dtype=np.float64).reshape(scale_sub.shape)
+                primary_inj.append((idx, wave, mx.array(prof * scale_sub, dtype=mx.float32)))
             elif isinstance(src, UnidirectionalModeSource2D):
                 if self.polarization != "TMz":
                     raise ValueError("UnidirectionalModeSource2D currently supports TMz only.")
+                self._validate_tmz_interior((src.ix, src.y_slice))
                 prof = np.asarray(src.profile, dtype=np.float64)
                 eps_line = self.eps_r[src.ix, src.y_slice]
                 sgn = float(src.direction)
@@ -331,7 +482,7 @@ class FDTD2D:
                 pre_hy.append(
                     ((hy_idx, src.y_slice), wave_h, mx.array((-sgn * dt / dx) * prof, dtype=mx.float32))
                 )
-                post_e.append(
+                primary_inj.append(
                     (
                         (src.ix, src.y_slice),
                         wave_e,
@@ -340,7 +491,7 @@ class FDTD2D:
                 )
             else:
                 raise TypeError(f"Unsupported source type: {type(src)}")
-        return post_e, pre_hy
+        return primary_inj, pre_hy
 
     def run(
         self,
@@ -361,6 +512,17 @@ class FDTD2D:
         src_list = sources or []
         probe_list = probes or []
         dft_list = dft_monitors or []
+
+        seen_probes: set[str] = set()
+        for p in probe_list:
+            if p.name in seen_probes:
+                raise ValueError(f"Duplicate probe name '{p.name}'.")
+            seen_probes.add(p.name)
+        seen_dfts: set[str] = set()
+        for mon in dft_list:
+            if mon.name in seen_dfts:
+                raise ValueError(f"Duplicate DFT monitor name '{mon.name}'.")
+            seen_dfts.add(mon.name)
 
         if self.polarization == "TMz":
             primary_shape = (g.nx, g.ny)
@@ -386,6 +548,10 @@ class FDTD2D:
                 psi_ey_x = mx.zeros((g.nx - 2, g.ny - 1), dtype=mx.float32)
             step_pec = _step_tez_pec_compiled if self.compiled else _step_tez_pec
             step_cpml = _step_tez_cpml_compiled if self.compiled else _step_tez_cpml
+            step_pec_h = _step_tez_pec_h_compiled if self.compiled else _step_tez_pec_h
+            step_pec_e = _step_tez_pec_e_compiled if self.compiled else _step_tez_pec_e
+            step_cpml_h = _step_tez_cpml_h_compiled if self.compiled else _step_tez_cpml_h
+            step_cpml_e = _step_tez_cpml_e_compiled if self.compiled else _step_tez_cpml_e
 
         prep_sources, pre_hy_sources = self._prepare_sources(src_list, n_steps, primary_shape)
 
@@ -454,51 +620,99 @@ class FDTD2D:
                     ez = ez.at[idx].add(wave[step] * scale)
                 primary = ez
             else:
-                if self.cpml is None:
-                    hz, ex, ey = step_pec(
-                        hz,
-                        ex,
-                        ey,
-                        self._ca_ex,
-                        self._cb_ex,
-                        self._ca_ey,
-                        self._cb_ey,
-                        self._ch_z,
-                        inv_dx,
-                        inv_dy,
-                    )
+                if self.source_mode == "current" and prep_sources:
+                    if self.cpml is None:
+                        hz = step_pec_h(hz, ex, ey, self._ch_z, inv_dx, inv_dy)
+                        for idx, wave, scale in prep_sources:
+                            hz = hz.at[idx].add(wave[step] * scale)
+                        ex, ey = step_pec_e(
+                            hz, ex, ey, self._ca_ex, self._cb_ex, self._ca_ey, self._cb_ey, inv_dx, inv_dy
+                        )
+                    else:
+                        c = self.cpml
+                        hz, psi_hz_x, psi_hz_y = step_cpml_h(
+                            hz,
+                            ex,
+                            ey,
+                            psi_hz_x,
+                            psi_hz_y,
+                            self._ch_z,
+                            c.b_hx,
+                            c.a_hx,
+                            c.inv_k_hx,
+                            c.b_hy,
+                            c.a_hy,
+                            c.inv_k_hy,
+                            inv_dx,
+                            inv_dy,
+                        )
+                        for idx, wave, scale in prep_sources:
+                            hz = hz.at[idx].add(wave[step] * scale)
+                        ex, ey, psi_ex_y, psi_ey_x = step_cpml_e(
+                            hz,
+                            ex,
+                            ey,
+                            psi_ex_y,
+                            psi_ey_x,
+                            self._ca_ex,
+                            self._cb_ex,
+                            self._ca_ey,
+                            self._cb_ey,
+                            c.b_ex,
+                            c.a_ex,
+                            c.inv_k_ex,
+                            c.b_ey,
+                            c.a_ey,
+                            c.inv_k_ey,
+                            inv_dx,
+                            inv_dy,
+                        )
                 else:
-                    c = self.cpml
-                    hz, ex, ey, psi_hz_x, psi_hz_y, psi_ex_y, psi_ey_x = step_cpml(
-                        hz,
-                        ex,
-                        ey,
-                        psi_hz_x,
-                        psi_hz_y,
-                        psi_ex_y,
-                        psi_ey_x,
-                        self._ca_ex,
-                        self._cb_ex,
-                        self._ca_ey,
-                        self._cb_ey,
-                        self._ch_z,
-                        c.b_ex,
-                        c.a_ex,
-                        c.inv_k_ex,
-                        c.b_ey,
-                        c.a_ey,
-                        c.inv_k_ey,
-                        c.b_hx,
-                        c.a_hx,
-                        c.inv_k_hx,
-                        c.b_hy,
-                        c.a_hy,
-                        c.inv_k_hy,
-                        inv_dx,
-                        inv_dy,
-                    )
-                for idx, wave, scale in prep_sources:
-                    hz = hz.at[idx].add(wave[step] * scale)
+                    if self.cpml is None:
+                        hz, ex, ey = step_pec(
+                            hz,
+                            ex,
+                            ey,
+                            self._ca_ex,
+                            self._cb_ex,
+                            self._ca_ey,
+                            self._cb_ey,
+                            self._ch_z,
+                            inv_dx,
+                            inv_dy,
+                        )
+                    else:
+                        c = self.cpml
+                        hz, ex, ey, psi_hz_x, psi_hz_y, psi_ex_y, psi_ey_x = step_cpml(
+                            hz,
+                            ex,
+                            ey,
+                            psi_hz_x,
+                            psi_hz_y,
+                            psi_ex_y,
+                            psi_ey_x,
+                            self._ca_ex,
+                            self._cb_ex,
+                            self._ca_ey,
+                            self._cb_ey,
+                            self._ch_z,
+                            c.b_ex,
+                            c.a_ex,
+                            c.inv_k_ex,
+                            c.b_ey,
+                            c.a_ey,
+                            c.inv_k_ey,
+                            c.b_hx,
+                            c.a_hx,
+                            c.inv_k_hx,
+                            c.b_hy,
+                            c.a_hy,
+                            c.inv_k_hy,
+                            inv_dx,
+                            inv_dy,
+                        )
+                    for idx, wave, scale in prep_sources:
+                        hz = hz.at[idx].add(wave[step] * scale)
                 primary = hz
 
             for p in probe_list:

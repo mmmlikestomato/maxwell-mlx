@@ -124,3 +124,105 @@ def test_pngf_robust_dbs_and_svg_gds_export(tmp_path):
     # GDSII v6.0 starts with HEADER (0x0006, 0x0002, 0x0258) and ends with ENDLIB (0x0004, 0x0400)
     assert struct.unpack(">HHH", raw[:6]) == (6, 0x0002, 600)
     assert struct.unpack(">HH", raw[-4:]) == (4, 0x0400)
+
+
+def test_fdfd_pec_symmetry_and_discrete_sine_eigenmode():
+    """Verify symmetric Dirichlet (PEC) boundary operator on both walls when npml=0."""
+    from maxwell_mlx.pngf import build_tmz_curl_operator
+
+    grid = FDFDGrid2D(nx=11, ny=13, dx=0.06, dy=0.05, npml_x=0, npml_y=0)
+    d_curl = build_tmz_curl_operator(grid, freq=0.6)
+    diag = d_curl.diagonal().real
+    expected_diag = 2.0 / (grid.dx**2) + 2.0 / (grid.dy**2)
+    assert np.isclose(diag[0], expected_diag, rtol=1e-13)
+    assert np.isclose(diag[-1], expected_diag, rtol=1e-13)
+
+    # Exact discrete 2D Dirichlet sine mode eigenfunction
+    ux = np.sin(np.pi * np.arange(1, grid.nx + 1) / (grid.nx + 1))
+    uy = np.sin(np.pi * np.arange(1, grid.ny + 1) / (grid.ny + 1))
+    mode = np.outer(ux, uy).ravel()
+    eigval = (2.0 * np.sin(np.pi / (2.0 * (grid.nx + 1))) / grid.dx) ** 2 + (
+        2.0 * np.sin(np.pi / (2.0 * (grid.ny + 1))) / grid.dy
+    ) ** 2
+    res = np.linalg.norm(d_curl @ mode - eigval * mode) / np.linalg.norm(eigval * mode)
+    assert res < 1e-12
+
+
+def test_pngf_validation_complex_updates_and_memory_accounting():
+    """Verify duplicate rejection, complex permittivity consistency, atomicity, and memory accounting."""
+    import pytest
+
+    grid = FDFDGrid2D(nx=36, ny=32, dx=0.05, npml_x=8, npml_y=8)
+    freq = 0.65
+    eps_bg = np.ones((grid.nx, grid.ny), dtype=np.float64)
+    tmap = DesignTileMap.from_region(grid, slice(14, 22), slice(12, 20), tile_size=1)
+    src = np.zeros((grid.nx, grid.ny), dtype=np.complex128)
+    src[10, 16] = 1.0
+    mon = np.zeros((grid.nx, grid.ny), dtype=np.complex128)
+    mon[26, 14:19] = 1.0
+
+    eng = PNGFEngine2D(grid, freq, eps_bg, tmap, src, mon)
+
+    # 1. Honest memory accounting (active vs total including reset backup)
+    expected_total = (
+        eng.Z_dd.nbytes + eng.Z_od.nbytes + eng.E_d.nbytes + eng.F.nbytes
+        + eng._Z_dd_bg.nbytes + eng._Z_od_bg.nbytes + eng._E_d_bg.nbytes + eng._F_bg.nbytes
+    ) / (1024**2)
+    assert np.isclose(eng.matrix_memory_mb, expected_total, rtol=1e-12)
+    assert np.isclose(eng.matrix_memory_mb, 2.0 * eng.active_matrix_memory_mb, rtol=1e-12)
+
+    eng_no_reset = PNGFEngine2D(grid, freq, eps_bg, tmap, src, mon, keep_reset_copy=False)
+    assert np.isclose(eng_no_reset.matrix_memory_mb, eng_no_reset.active_matrix_memory_mb, rtol=1e-12)
+    with pytest.raises(RuntimeError):
+        eng_no_reset.reset()
+
+    # 2. Duplicate, out-of-bounds, and non-finite updates rejected atomically
+    f_before = eng.F.copy()
+    with pytest.raises(ValueError, match="unique"):
+        eng.commit_update(np.array([10, 10]), np.array([1.0, 1.0]))
+    with pytest.raises(ValueError, match="out of bounds"):
+        eng.eval_update(np.array([tmap.n_cells_des]), 1.0)
+    with pytest.raises(ValueError, match="finite"):
+        eng.commit_update(np.array([10]), np.nan)
+    np.testing.assert_array_equal(eng.F, f_before)
+
+    # 3. Complex (lossy) permittivity update preserves exact consistency with fresh FDFD
+    eng.commit_update(np.array([12]), np.array([1.5 + 0.3j]))
+    assert np.iscomplexobj(eng.eps_des)
+    eps_full = tmap.local_eps_to_full(eng.eps_bg, eng.eps_des)
+    ez_ref = solve_tmz_fdfd(grid, freq, eps_full, src)
+    f_ref = (mon.ravel()[:, None].T) @ ez_ref.ravel()[:, None]
+    assert np.linalg.norm(eng.F - f_ref) / np.linalg.norm(f_ref) < 1e-13
+
+
+def test_pngf_robust_optimizer_unbounded_fom_no_false_pruning():
+    """Verify robust DBS with fom_upper_bound=None handles FoMs > 1.0 without false pruning."""
+    grid = FDFDGrid2D(nx=36, ny=32, dx=0.05, npml_x=8, npml_y=8)
+    freq = 0.65
+    eps_bg = np.ones((grid.nx, grid.ny), dtype=np.float64)
+    eps_bg[:, 14:18] = 4.0
+    eps_bg[14:22, 12:20] = 1.0
+    tmap = DesignTileMap.from_region(grid, slice(14, 22), slice(12, 20), tile_size=2)
+    src = np.zeros((grid.nx, grid.ny), dtype=np.complex128)
+    src[10, 14:18] = 1.0
+    mon = np.zeros((grid.nx, grid.ny), dtype=np.complex128)
+    mon[26, 14:18] = 1.0
+    eng = PNGFEngine2D(grid, freq, eps_bg, tmap, src, mon)
+
+    # Shifted FoM strictly > 10.0 (would have been falsely pruned by hardcoded upper bound 1.0)
+    def shifted_fom(f_mat: np.ndarray) -> float:
+        return 10.0 + float(abs(f_mat[0, 0]) ** 2)
+
+    res = run_pngf_dbs(
+        eng,
+        shifted_fom,
+        eps_clad=1.0,
+        eps_core=4.0,
+        symmetry_y=True,
+        robust_bias_cells=1,
+        max_sweeps=2,
+        seed=7,
+    )
+    assert res.n_accepted > 0
+    assert res.best_score > res.history_scores[0]
+    assert res.peak_search_score is not None and res.peak_search_score >= res.best_score

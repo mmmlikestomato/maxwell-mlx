@@ -107,16 +107,21 @@ class DesignTileMap:
 
     def tiles_to_local_eps(self, tile_vals: np.ndarray) -> np.ndarray:
         """Expand a (ntx, nty) tile array into the (n_cells_des,) cell permittivity vector."""
-        arr = np.asarray(tile_vals, dtype=np.float64).reshape(-1)
-        out = np.empty(self.n_cells_des, dtype=np.float64)
+        raw = np.asarray(tile_vals)
+        dtype = np.complex128 if np.iscomplexobj(raw) else np.float64
+        arr = raw.astype(dtype, copy=False).reshape(-1)
+        out = np.empty(self.n_cells_des, dtype=dtype)
         for idx_t, locs in enumerate(self.tile_to_local):
             out[locs] = arr[idx_t]
         return out
 
     def local_eps_to_full(self, eps_bg: np.ndarray, local_eps: np.ndarray) -> np.ndarray:
         """Scatter local design-cell permittivities back into a full (nx, ny) array."""
-        full = np.array(eps_bg, dtype=np.float64, copy=True).ravel()
-        full[self.cell_flat_indices] = np.asarray(local_eps, dtype=np.float64)
+        bg_arr = np.asarray(eps_bg)
+        loc_arr = np.asarray(local_eps)
+        dtype = np.complex128 if (np.iscomplexobj(bg_arr) or np.iscomplexobj(loc_arr)) else np.float64
+        full = np.array(bg_arr, dtype=dtype, copy=True).ravel()
+        full[self.cell_flat_indices] = loc_arr.astype(dtype, copy=False)
         return full.reshape(self.nx, self.ny)
 
 
@@ -142,13 +147,19 @@ class PNGFEngine2D:
         monitors: np.ndarray,
         *,
         d_curl: sp.csc_matrix | None = None,
+        keep_reset_copy: bool = True,
     ) -> None:
         self.grid = grid
         self.freq = float(freq)
         self.k0 = 2.0 * math.pi * self.freq
         self.k0_sq = self.k0**2
         self.tile_map = tile_map
-        self.eps_bg = np.asarray(eps_bg, dtype=np.float64).copy()
+        eps_raw = np.asarray(eps_bg)
+        bg_dtype = np.complex128 if np.iscomplexobj(eps_raw) else np.float64
+        self.eps_bg = np.array(eps_raw, dtype=bg_dtype, copy=True)
+        if not np.all(np.isfinite(self.eps_bg)):
+            raise ValueError("eps_bg must contain finite values.")
+        self._keep_reset_copy = bool(keep_reset_copy)
 
         # Normalize shapes: B -> (N, N_inc), S -> (N, N_out)
         b_mat = np.asarray(sources, dtype=np.complex128)
@@ -201,51 +212,100 @@ class PNGFEngine2D:
         self.precompute_time_s = time.perf_counter() - t0
         self.green_solve_time_s = time.perf_counter() - t1
 
-        # Keep clean copies of background state for fast reset / exact baseline
-        self._Z_dd_bg = self.Z_dd.copy()
-        self._Z_od_bg = self.Z_od.copy()
-        self._E_d_bg = self.E_d.copy()
-        self._F_bg = self.F.copy()
+        # Optionally keep clean copies of background state for fast reset / exact baseline
+        if self._keep_reset_copy:
+            self._Z_dd_bg: np.ndarray | None = self.Z_dd.copy()
+            self._Z_od_bg: np.ndarray | None = self.Z_od.copy()
+            self._E_d_bg: np.ndarray | None = self.E_d.copy()
+            self._F_bg: np.ndarray | None = self.F.copy()
+        else:
+            self._Z_dd_bg = None
+            self._Z_od_bg = None
+            self._E_d_bg = None
+            self._F_bg = None
         self.eps_des = self.eps_bg.ravel()[des_idx].copy()
 
     @property
-    def matrix_memory_mb(self) -> float:
+    def active_matrix_memory_mb(self) -> float:
+        """Memory (MiB) of the active Green matrices (Z_dd, Z_od, E_d, F)."""
         total = self.Z_dd.nbytes + self.Z_od.nbytes + self.E_d.nbytes + self.F.nbytes
+        return total / (1024**2)
+
+    @property
+    def matrix_memory_mb(self) -> float:
+        """Total retained Green matrix memory (MiB), including reset snapshots if kept."""
+        total = self.Z_dd.nbytes + self.Z_od.nbytes + self.E_d.nbytes + self.F.nbytes
+        if self._Z_dd_bg is not None:
+            assert self._Z_od_bg is not None and self._E_d_bg is not None and self._F_bg is not None
+            total += self._Z_dd_bg.nbytes + self._Z_od_bg.nbytes + self._E_d_bg.nbytes + self._F_bg.nbytes
         return total / (1024**2)
 
     def reset(self) -> None:
         """Reset active PNGF state back to the precomputed background."""
+        if self._Z_dd_bg is None:
+            raise RuntimeError("reset() requires keep_reset_copy=True at initialization.")
+        assert self._Z_od_bg is not None and self._E_d_bg is not None and self._F_bg is not None
         self.Z_dd = self._Z_dd_bg.copy()
         self.Z_od = self._Z_od_bg.copy()
         self.E_d = self._E_d_bg.copy()
         self.F = self._F_bg.copy()
         self.eps_des = self.eps_bg.ravel()[self.tile_map.cell_flat_indices].copy()
 
+    def _validate_update(
+        self,
+        local_indices: np.ndarray,
+        delta_eps: np.ndarray | float | complex,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Validate update indices (1D, integer, in-bounds, unique) and finite delta_eps."""
+        raw_idx = np.asarray(local_indices)
+        if raw_idx.ndim != 1:
+            raise ValueError(f"local_indices must be 1D, got shape {raw_idx.shape}.")
+        if raw_idx.size > 0 and (raw_idx.dtype == np.bool_ or not np.issubdtype(raw_idx.dtype, np.integer)):
+            raise TypeError(f"local_indices must have integer dtype, got {raw_idx.dtype}.")
+        idx = raw_idx.astype(np.int64, copy=False)
+        m = idx.size
+        if m == 0:
+            return idx, np.empty((0,), dtype=np.complex128)
+        if int(idx.min()) < 0 or int(idx.max()) >= self.n_des:
+            raise ValueError(f"local_indices out of bounds [0, {self.n_des}).")
+        if m > 1 and np.unique(idx).size != m:
+            raise ValueError("local_indices must contain unique indices (duplicates are ambiguous).")
+
+        raw_d = np.asarray(delta_eps, dtype=np.complex128)
+        try:
+            d_vec = np.broadcast_to(raw_d, (m,))
+        except ValueError as exc:
+            raise ValueError(f"delta_eps shape {raw_d.shape} cannot broadcast to ({m},).") from exc
+        if not np.all(np.isfinite(d_vec)):
+            raise ValueError("delta_eps must contain finite values.")
+        return idx, d_vec
+
     def eval_update(
         self,
         local_indices: np.ndarray,
-        delta_eps: np.ndarray | float,
+        delta_eps: np.ndarray | float | complex,
     ) -> np.ndarray:
         """Evaluate exact new output matrix F_new for a trial perturbation without mutating state.
 
         Cost: O(M^3 + N_out * M * N_inc) — sub-millisecond for M <= 100!
         """
-        idx = np.asarray(local_indices, dtype=np.int64)
+        idx, d_vec = self._validate_update(local_indices, delta_eps)
         m = idx.size
         if m == 0:
             return self.F.copy()
 
-        d_vec = np.broadcast_to(np.asarray(delta_eps, dtype=np.complex128), (m,))
         neg_k2_d = -self.k0_sq * d_vec  # diagonal of Delta A
 
         if m == 1:
             i0 = int(idx[0])
             denom = 1.0 + neg_k2_d[0] * self.Z_dd[i0, i0]
+            if not np.isfinite(denom) or abs(denom) < 1e-14:
+                raise np.linalg.LinAlgError("Singular rank-1 Woodbury update denominator.")
             x_inc = (neg_k2_d[0] / denom) * self.E_d[i0 : i0 + 1, :]
             return self.F - self.Z_od[:, i0 : i0 + 1] @ x_inc
 
         z_sub = self.Z_dd[np.ix_(idx, idx)]  # (M, M)
-        k_mat = (neg_k2_d[:, None] * z_sub)
+        k_mat = neg_k2_d[:, None] * z_sub
         k_mat[np.arange(m), np.arange(m)] += 1.0
         rhs = neg_k2_d[:, None] * self.E_d[idx, :]  # (M, N_inc)
         x_inc = np.linalg.solve(k_mat, rhs)
@@ -254,29 +314,31 @@ class PNGFEngine2D:
     def commit_update(
         self,
         local_indices: np.ndarray,
-        delta_eps: np.ndarray | float,
+        delta_eps: np.ndarray | float | complex,
     ) -> np.ndarray:
-        """Apply an accepted rank-M permittivity update in-place to (Z_dd, Z_od, E_d, F)."""
-        idx = np.asarray(local_indices, dtype=np.int64)
+        """Apply an accepted rank-M permittivity update atomically to (Z_dd, Z_od, E_d, F, eps_des)."""
+        idx, d_vec = self._validate_update(local_indices, delta_eps)
         m = idx.size
         if m == 0:
             return self.F
 
-        d_vec = np.broadcast_to(np.asarray(delta_eps, dtype=np.complex128), (m,))
         neg_k2_d = -self.k0_sq * d_vec
 
         if m == 1:
             i0 = int(idx[0])
-            scale = neg_k2_d[0] / (1.0 + neg_k2_d[0] * self.Z_dd[i0, i0])
+            denom = 1.0 + neg_k2_d[0] * self.Z_dd[i0, i0]
+            if not np.isfinite(denom) or abs(denom) < 1e-14:
+                raise np.linalg.LinAlgError("Singular rank-1 Woodbury update denominator.")
+            scale = neg_k2_d[0] / denom
             z_col = self.Z_dd[:, i0 : i0 + 1]  # (N_des, 1)
             z_row = self.Z_dd[i0 : i0 + 1, :]  # (1, N_des)
             zo_col = self.Z_od[:, i0 : i0 + 1]  # (N_out, 1)
             e_row = self.E_d[i0 : i0 + 1, :]  # (1, N_inc)
 
-            self.F = self.F - (scale * zo_col) @ e_row
-            self.E_d = self.E_d - (scale * z_col) @ e_row
-            self.Z_od = self.Z_od - (scale * zo_col) @ z_row
-            self.Z_dd = self.Z_dd - (scale * z_col) @ z_row
+            new_f = self.F - (scale * zo_col) @ e_row
+            new_e = self.E_d - (scale * z_col) @ e_row
+            new_zo = self.Z_od - (scale * zo_col) @ z_row
+            new_z = self.Z_dd - (scale * z_col) @ z_row
         else:
             z_sub = self.Z_dd[np.ix_(idx, idx)]
             k_mat = neg_k2_d[:, None] * z_sub
@@ -287,23 +349,41 @@ class PNGFEngine2D:
             rhs_z = neg_k2_d[:, None] * self.Z_dd[idx, :]
             rhs_all = np.concatenate([rhs_e, rhs_z], axis=1)
             sol_all = np.linalg.solve(k_mat, rhs_all)
+            if not np.all(np.isfinite(sol_all)):
+                raise np.linalg.LinAlgError("Non-finite Woodbury linear solve.")
             x_inc = sol_all[:, : self.n_inc]
             y_dd = sol_all[:, self.n_inc :]
 
             z_cols = self.Z_dd[:, idx]  # (N_des, M)
             zo_cols = self.Z_od[:, idx]  # (N_out, M)
 
-            self.F = self.F - zo_cols @ x_inc
-            self.E_d = self.E_d - z_cols @ x_inc
-            self.Z_od = self.Z_od - zo_cols @ y_dd
-            self.Z_dd = self.Z_dd - z_cols @ y_dd
+            new_f = self.F - zo_cols @ x_inc
+            new_e = self.E_d - z_cols @ x_inc
+            new_zo = self.Z_od - zo_cols @ y_dd
+            new_z = self.Z_dd - z_cols @ y_dd
 
-        self.eps_des[idx] += np.real(d_vec)
+        # Commit all state atomically after solve succeeds
+        self.F = new_f
+        self.E_d = new_e
+        self.Z_od = new_zo
+        self.Z_dd = new_z
+        if np.any(np.imag(d_vec) != 0.0) or np.iscomplexobj(self.eps_des):
+            if not np.iscomplexobj(self.eps_des):
+                self.eps_des = self.eps_des.astype(np.complex128)
+            self.eps_des[idx] += d_vec
+        else:
+            self.eps_des[idx] += np.real(d_vec)
         return self.F
 
     def set_design_eps(self, target_eps_des: np.ndarray) -> np.ndarray:
         """Transition current state exactly to ``target_eps_des`` via minimal-rank Woodbury update."""
-        target = np.asarray(target_eps_des, dtype=np.float64).ravel()
+        raw = np.asarray(target_eps_des)
+        dtype = np.complex128 if np.iscomplexobj(raw) else np.float64
+        target = raw.astype(dtype, copy=False).ravel()
+        if target.size != self.n_des:
+            raise ValueError(f"Expected target_eps_des size {self.n_des}, got {target.size}.")
+        if not np.all(np.isfinite(target)):
+            raise ValueError("target_eps_des must contain finite values.")
         diff = target - self.eps_des
         changed = np.nonzero(np.abs(diff) > 1e-14)[0]
         if changed.size == 0:
@@ -312,7 +392,13 @@ class PNGFEngine2D:
 
     def eval_design_eps(self, candidate_eps_des: np.ndarray) -> np.ndarray:
         """Evaluate ANY candidate design (e.g., eroded/dilated mask) without mutating state."""
-        cand = np.asarray(candidate_eps_des, dtype=np.float64).ravel()
+        raw = np.asarray(candidate_eps_des)
+        dtype = np.complex128 if np.iscomplexobj(raw) else np.float64
+        cand = raw.astype(dtype, copy=False).ravel()
+        if cand.size != self.n_des:
+            raise ValueError(f"Expected candidate_eps_des size {self.n_des}, got {cand.size}.")
+        if not np.all(np.isfinite(cand)):
+            raise ValueError("candidate_eps_des must contain finite values.")
         diff = cand - self.eps_des
         changed = np.nonzero(np.abs(diff) > 1e-14)[0]
         if changed.size == 0:

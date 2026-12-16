@@ -136,7 +136,7 @@ def main() -> None:
     engine = PNGFEngine2D(grid, freq, eps_bg, tmap, src, monitors)
     print(
         f"PNGF precompute: {engine.precompute_time_s:.2f}s (LU={engine.lu_time_s*1e3:.1f} ms) | "
-        f"Green matrix RAM: {engine.matrix_memory_mb:.1f} MB"
+        f"Green matrix RAM: {engine.active_matrix_memory_mb:.1f} MB active / {engine.matrix_memory_mb:.1f} MB total"
     )
 
     # Micro-benchmark: single rank-8 symmetric tile-pair evaluation vs full FDFD
@@ -194,6 +194,7 @@ def main() -> None:
         connectivity_aware=True,
         robust_bias_cells=1,
         robust_mean_weight=0.15,
+        fom_upper_bound=1.0,
         max_sweeps=8,
         seed=42,
     )

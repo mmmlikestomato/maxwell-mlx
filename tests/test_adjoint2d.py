@@ -189,3 +189,54 @@ def test_slab_mode_solver_guided_index():
     # Fundamental mode must be symmetric and peak inside the core
     assert 25 <= int(np.argmax(prof)) < 35
     np.testing.assert_allclose(prof, prof[::-1], atol=1e-6)
+
+
+def test_reverse_adjoint_internal_sources_and_validation():
+    """Verify exact gradient for internal Point/Line sources (both modes) and rejection of invalid configs."""
+    import pytest
+    from maxwell_mlx.core import LineSource2D, UnidirectionalModeSource2D
+
+    grid = YeeGrid2D(nx=48, ny=48, dx=0.05, courant=0.95, npml_x=8, npml_y=8)
+    box = (slice(18, 30), slice(18, 30))
+    eps = np.ones((48, 48), dtype=np.float64)
+    eps[box] = 2.0
+    obj = ModeOverlapObjective(34, slice(20, 28), np.array([0.85]), np.ones(8))
+    pulse = GaussianPulse(f0=0.85, fwidth=0.65)
+    n_steps = 140
+    delta = 2e-2
+
+    # 1. Internal PointSource2D at (24, 24) inside design_slice matches central FD in both modes
+    for mode in ("current", "additive"):
+        eng = ReverseAdjointFDTD2D(grid, box, [PointSource2D(24, 24, pulse)], obj, source_mode=mode)
+        res = eng.value_and_grad(eps, n_steps)
+        adj = float(res.grad_eps_design[6, 6])
+        ep_p, ep_m = eps.copy(), eps.copy()
+        ep_p[24, 24] += delta
+        ep_m[24, 24] -= delta
+        fd = (eng.value_and_grad(ep_p, n_steps).objective - eng.value_and_grad(ep_m, n_steps).objective) / (2 * delta)
+        assert abs(adj - fd) / abs(fd) < 5e-4, f"Internal point source [{mode}] adj={adj} vs fd={fd}"
+
+    # 2. Partially overlapping LineSource2D spanning x=15..22 (crosses box boundary x=18)
+    line_src = [LineSource2D(slice(15, 22), 24, pulse)]
+    eng_line = ReverseAdjointFDTD2D(grid, box, line_src, obj, source_mode="current")
+    res_line = eng_line.value_and_grad(eps, n_steps)
+    adj_line = float(res_line.grad_eps_design[2, 6])  # grid (20, 24), on the overlapping source line
+    ep_p, ep_m = eps.copy(), eps.copy()
+    ep_p[20, 24] += delta
+    ep_m[20, 24] -= delta
+    fd_line = (
+        eng_line.value_and_grad(ep_p, n_steps).objective - eng_line.value_and_grad(ep_m, n_steps).objective
+    ) / (2 * delta)
+    assert abs(adj_line - fd_line) / abs(fd_line) < 5e-4
+
+    # 3. Reject overlapping UnidirectionalModeSource2D, outer PEC source, and CFL-violating eps
+    uni_inside = UnidirectionalModeSource2D(ix=20, y_slice=slice(20, 28), waveform=pulse, profile=np.ones(8), n_eff=1.5)
+    with pytest.raises(ValueError, match="UnidirectionalModeSource2D"):
+        ReverseAdjointFDTD2D(grid, box, [uni_inside], obj)
+
+    with pytest.raises(ValueError, match="PEC"):
+        ReverseAdjointFDTD2D(grid, box, [PointSource2D(0, 24, pulse)], obj)
+
+    eng_ok = ReverseAdjointFDTD2D(grid, box, [PointSource2D(14, 24, pulse)], obj)
+    with pytest.raises(ValueError, match="CFL"):
+        eng_ok.value_and_grad(np.full((48, 48), 0.25), n_steps)

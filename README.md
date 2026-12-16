@@ -62,9 +62,9 @@ print(maxwell_mlx.device_summary())
 
 ### Phase 2: Memory-Wall-Free Reverse-Reconstruction Adjoint (`arXiv:2609.30039`)
 
-- **Flat peak Metal memory on M3 (256×256 grid)**: **88.2 MB → 93.0 MB** from $N_t = 100$ to $1600$ steps (**9.0× less RAM** than naive full-tape autodiff at $N_t = 1600$; **264× smaller** trajectory buffer on the 90° bend).
-- **Exact discrete gradients**: **< $10^{-5}$** relative error vs full-tape `mx.grad` across all design pixels; **$4.3 \times 10^{-4}$** vs central finite differences.
-- **Flagship Showcase #1 (`examples/01_waveguide_bend_fdtd.py`)**: Broadband 1.50–1.60 μm freeform 90° silicon waveguide bend optimized in **30.0 seconds** on Apple M3 — **14.15% → 98.64% hard-binary transmission** (97.36% / 99.45% / 98.31%).
+- **Flat peak Metal memory on M3 (256×256 grid)**: **88.2 MB → 93.0 MB** from $N_t = 100$ to $1600$ steps (**9.0× less MLX peak RAM** than directly measured naive full-tape autodiff at $N_t = 1600$: 92.95 MiB vs 838.19 MiB).
+- **Exact discrete gradients**: **< $10^{-5}$** relative error vs full-tape `mx.grad` across all design pixels; **$3.1\times 10^{-7}$–$3.6\times 10^{-7}$** vs independent `float64` central FD (both outside and inside `design_slice`).
+- **Flagship Showcase #1 (`examples/01_waveguide_bend_fdtd.py`)**: Broadband 1.50–1.60 μm freeform 90° silicon waveguide bend optimized in **30.0 seconds** on Apple M3 — **14.15% → 98.64% hard-binary transmission** (97.36% / 99.45% / 98.31%, independently verified **98.41%–98.89%** across 201 wavelengths over 12,600 steps and **98.59%** at 3× finer mesh).
 
 <p align="center">
   <img src="docs/assets/phase2_waveguide_bend_opt.gif" width="54%" alt="90-degree Waveguide Bend Inverse Design Evolution" />
@@ -73,8 +73,8 @@ print(maxwell_mlx.device_summary())
 
 ### Phase 3: Sub-Millisecond PNGF & ±50 nm Fabrication-Robust Min-Max Optimization (`arXiv:2610.02821`)
 
-- **2,041× single-evaluation speedup on M3**: **0.0149 ms** per rank-8 Woodbury update vs **30.32 ms** full 2D FDFD (**0.86 s** one-time precompute, **39.1 MB** RAM), matching fresh full-wave FDFD to **$1.51 \times 10^{-14}$**.
-- **Flagship Showcase #2 (`examples/02_splitter_pngf_robust.py`)**: Standard PNGF DBS hits **97.0%** nominal in **0.34 s** but collapses to **15.5%** under -50 nm over-etching; our **Robust Min-Max PNGF DBS** runs in **7.94 s** and lifts worst-case ±50 nm transmission to **87.0% (+71.5% gain)**, exporting ready-to-fab [SVG](docs/assets/phase3_splitter_robust.svg) & binary [GDSII v6.0](docs/assets/phase3_splitter_robust.gds).
+- **2,041× single-trial evaluation speedup on M3**: **0.0149 ms** per rank-8 Woodbury update vs **30.32 ms** full 2D FDFD (**0.86 s** one-time precompute, **39.1 MB active / 78.2 MB total** RAM with reset copy), matching independent full-wave FDFD to **$1.5 \times 10^{-14}$**.
+- **Flagship Showcase #2 (`examples/02_splitter_pngf_robust.py`)**: Standard PNGF DBS hits **97.0%** nominal in **0.34 s** but collapses to **15.5%** under -50 nm design-region over-etching; our **Robust Min-Max PNGF DBS** runs in **7.94 s** and lifts worst-case ±50 nm 4-connectivity etch transmission to **87.0% (+71.5% gain)**, exporting verified [SVG](docs/assets/phase3_splitter_robust.svg) & binary [GDSII v6.0](docs/assets/phase3_splitter_robust.gds).
 
 <p align="center">
   <img src="docs/assets/phase3_pngf_splitter_robust.png" width="88%" alt="PNGF Standard vs Fabrication-Robust Min-Max 50:50 Power Splitter" />
@@ -99,6 +99,7 @@ print(maxwell_mlx.device_summary())
 - [x] **Phase 2**: Memory-wall-free Reverse-Reconstruction Adjoint (**flat ~90 MB RAM**, **98.6% hard-binary** broadband 90° bend in **30s**)
 - [x] **Phase 3**: Sub-millisecond PNGF (**2,041× speedup**, **$1.5\times 10^{-14}$** exactness) + **±50 nm Robust Min-Max 50:50 splitter** & **GDSII** export
 - [x] **Phase 4**: High-Q FDTD delayed sensitivity (**0.02%** at $0.6\tau$, **11× shorter**) + **in-the-loop implicit-diff Matrix Pencil** (**-3.86 dB → -0.41 dB** dip fix)
+- [x] **Peer-Review Audit & Hardening**: Independent `float64`/`complex128` verification & contract fixes ([docs/devlog/05_peer_review_fixes.md](docs/devlog/05_peer_review_fixes.md))
 - [ ] **Phase 5**: Benchmarks, animations, documentation & `v0.1.0` public release
 
 See [PLAN.md](PLAN.md) for the full architecture and numerical acceptance criteria, and [docs/devlog/](docs/devlog/) for phase-by-phase engineering logs.

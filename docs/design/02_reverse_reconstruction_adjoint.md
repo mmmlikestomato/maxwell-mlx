@@ -25,7 +25,9 @@ Notice which quantities on the right-hand side cannot be deduced from interior f
 - $H_y^{n+1/2}[x_0 - 1, y_0:y_1]$ and $H_y^{n+1/2}[x_1 - 1, y_0:y_1]$ (length $H$ each)
 - $H_x^{n+1/2}[x_0:x_1, y_0 - 1]$ and $H_x^{n+1/2}[x_0:x_1, y_1 - 1]$ (length $W$ each)
 
-Recording only those 4 thin perimeter strips reduces trajectory storage from $O(N_t \cdot W \cdot H)$ to $O(W \cdot H + 2 N_t (W + H))$. Because the lossless Yee leapfrog eigenvalues lie strictly on the unit circle ($|\lambda| = 1$ under CFL), backward reconstruction is neutrally stable without exponential blowup.
+Recording only those 4 thin perimeter strips plus the final interior box state reduces trajectory storage from $O(N_t \cdot W \cdot H)$ to $O(W \cdot H + 2 N_t (W + H))$ (both components are counted in `AdjointResult2D.boundary_bytes`). Because the lossless Yee leapfrog eigenvalues lie strictly on the unit circle ($|\lambda| = 1$ under CFL), backward reconstruction is neutrally stable without exponential blowup.
+
+If a `PointSource2D` or `LineSource2D` lies inside $\Omega_{\text{box}}$, its forward injection $S_E^{(n)}$ is subtracted from $E_z^{n+1}$ before inverting the Yee step, keeping both field reconstruction and $\partial J / \partial \varepsilon_r$ exact (verified $< 4 \times 10^{-7}$ vs float64 central FD in both `current` and `additive` modes). Overlapping `UnidirectionalModeSource2D` interfaces are explicitly rejected with `ValueError`.
 
 ---
 
@@ -58,5 +60,6 @@ A critical MLX-specific finding from our M3 memory benchmark:
 With a single soft electric current source $J_z$, an unconstrained optimizer maximizing $|c_{\text{out}}|^2 / |c_{\text{ref}}|^2$ exploits cavity feedback onto the source's radiation impedance to push apparent transmission above 100%.
 
 We enforce physical passivity via two layers:
-1. **`UnidirectionalModeSource2D`**: Paired electric ($E_z$ at $x = i_s$) and magnetic ($H_y$ at $x = i_s - 1/2$) Huygens/TFSF currents with exact half-cell spatial and $\frac{1}{2}n_{\text{eff}}\Delta x$ temporal staggering, yielding **38 dB** unidirectional launch isolation and **100.1%** exact reflection passivity on a total mirror.
-2. **Target-matched quadratic objective** (`target_transmissions`): maximizing $J = 1 - \sum_k w_k (T_k - T_k^*)^2$ actively penalizes any radiative-mode near-field Purcell overshoot above $T_k^* = 1.0$, yielding strictly passive broadband hard-binary waveguide bends (**98.64%** average across 1.50–1.60 μm).
+1. **`UnidirectionalModeSource2D`**: Paired electric ($E_z$ at $x = i_s$) and magnetic ($H_y$ at $x = i_s - 1/2$) Huygens/TFSF currents with exact half-cell spatial and $\frac{1}{2}n_{\text{eff}}\Delta x$ temporal staggering, yielding **> 38 dB** unidirectional launch isolation (50–63 dB mode-projected isolation on an independent float64 straight-waveguide benchmark).
+2. **Target-matched quadratic objective** (`target_transmissions`): maximizing $J = 1 - \sum_k w_k (T_k - T_k^*)^2$ suppresses radiative-mode near-field Purcell overshoot above $T_k^* = 1.0$. While a quadratic penalty does not algebraically enforce energy conservation on arbitrary geometries, our resulting hard-binary 90° bend (**98.64%** three-wavelength weighted average at 40 nm) was independently verified by a NumPy `float64` solver across 201 wavelengths in 1.50–1.60 μm over 12,600 steps (**98.41%–98.89%** forward fundamental-mode power ratio) and under 2×/3× mesh refinement (**98.60%** at 20 nm, **98.59%** at 13.33 nm).
+3. **Time-window caveat**: 1,050 steps gives rapid optimization and converged final bend transmission, whereas confirming late-iteration gradient convergence requires longer windows (e.g., 6,300 steps reaches **0.16%** relative $L_2$ gradient difference vs 12,600 steps on the final density).

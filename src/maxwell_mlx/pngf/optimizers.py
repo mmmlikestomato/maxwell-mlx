@@ -28,6 +28,7 @@ class DBSResult:
     history_evals: list[int] = field(default_factory=list)
     history_scores: list[float] = field(default_factory=list)
     history_tiles: list[np.ndarray] = field(default_factory=list)
+    peak_search_score: float | None = None
 
 
 def _morphological_variants(
@@ -87,6 +88,7 @@ def run_pngf_dbs(
     robust_mean_weight: float = 0.15,
     max_sweeps: int = 8,
     cleanup_tol: float = 0.003,
+    fom_upper_bound: float | None = None,
     seed: int = 42,
     record_every_accept: int = 10,
 ) -> DBSResult:
@@ -110,7 +112,13 @@ def run_pngf_dbs(
         at every candidate flip!
     max_sweeps : int
         Maximum full sweeps over the tile grid.
+    fom_upper_bound : float, optional
+        Known finite upper bound on ``fom_fn`` (e.g. ``1.0`` for normalized transmission).
+        When provided in robust mode, enables exact branch-and-bound pruning of candidate
+        flips whose nominal score cannot beat the incumbent even if eroded/dilated states
+        hit ``fom_upper_bound``. Disabled by default (``None``) for arbitrary user FoMs.
     """
+    t0 = time.perf_counter()
     tmap = engine.tile_map
     ntx, nty = tmap.tile_grid_shape
     rng = np.random.default_rng(seed)
@@ -185,8 +193,6 @@ def run_pngf_dbs(
     history_scores = [best_score]
     history_tiles = [tiles.copy()]
 
-    t0 = time.perf_counter()
-
     for _sweep in range(max_sweeps):
         improved_in_sweep = False
 
@@ -223,11 +229,15 @@ def run_pngf_dbs(
                 trial_score = float(fom_fn(f_trial_nom))
                 f_trial_ero, f_trial_dil = None, None
             else:
-                # Quick upper-bound screen: if even nominal alone can't beat worst-case threshold, skip morph
+                # Optional exact upper-bound screen (only when caller supplies a valid bound)
                 s_nom = float(fom_fn(f_trial_nom))
-                upper_bound = (1.0 - robust_mean_weight) * s_nom + robust_mean_weight * (s_nom + 2.0) / 3.0
-                if upper_bound <= best_score:
-                    continue
+                if fom_upper_bound is not None:
+                    upper_bound = (
+                        (1.0 - robust_mean_weight) * s_nom
+                        + robust_mean_weight * (s_nom + 2.0 * fom_upper_bound) / 3.0
+                    )
+                    if upper_bound <= best_score:
+                        continue
                 tiles_trial = tiles.copy()
                 for ci, cj in coords:
                     tiles_trial[ci, cj] = new_val
@@ -252,6 +262,8 @@ def run_pngf_dbs(
 
         if not improved_in_sweep:
             break
+
+    peak_search_score = best_score
 
     # Clean-up stage: remove isolated single-tile islands/holes within cleanup_tol
     if connectivity_aware and cleanup_tol > 0.0:
@@ -300,4 +312,5 @@ def run_pngf_dbs(
         history_evals=history_evals,
         history_scores=history_scores,
         history_tiles=history_tiles,
+        peak_search_score=peak_search_score,
     )
