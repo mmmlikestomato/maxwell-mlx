@@ -1,0 +1,25 @@
+# Python & environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Large scratch / intermediate numerical data
+tmp/
+*.npy
+*.npz
+*.h5
+*.hdf5
+*.pkl
+
+# macOS & editor artifacts
+.DS_Store
+.vscode/
+.idea/

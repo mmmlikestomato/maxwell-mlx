@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "maxwell-mlx"
+version = "0.1.0.dev0"
+description = "Apple Silicon native differentiable electromagnetics & sub-millisecond inverse design (FDTD + PNGF + High-Q Sensitivity Extrapolation)"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [
+    { name = "maxwell-mlx contributors" }
+]
+keywords = [
+    "computational-electromagnetics",
+    "fdtd",
+    "fdfd",
+    "inverse-design",
+    "differentiable-physics",
+    "apple-silicon",
+    "mlx",
+    "photonics",
+    "adjoint-method",
+]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: MacOS :: MacOS X",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Physics",
+]
+dependencies = [
+    "mlx>=0.20.0",
+    "numpy>=1.26.0",
+    "scipy>=1.13.0",
+    "matplotlib>=3.9.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pillow>=10.0.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v"
