@@ -31,17 +31,17 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Topic :: Scientific/Engineering :: Physics",
 ]
-
-[project.urls]
-Homepage = "https://github.com/mmmlikestomato/maxwell-mlx"
-Repository = "https://github.com/mmmlikestomato/maxwell-mlx"
-Issues = "https://github.com/mmmlikestomato/maxwell-mlx/issues"
 dependencies = [
     "mlx>=0.20.0",
     "numpy>=1.26.0",
     "scipy>=1.13.0",
     "matplotlib>=3.9.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/mmmlikestomato/maxwell-mlx"
+Repository = "https://github.com/mmmlikestomato/maxwell-mlx"
+Issues = "https://github.com/mmmlikestomato/maxwell-mlx/issues"
 
 [project.optional-dependencies]
 dev = [

@@ -14,10 +14,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Install package and test dependencies
+      - name: Build and install the package with test dependencies
         run: |
           python3 -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          python3 -m pip install ".[dev]"
+          python3 -m pip check
+          python3 -I - <<'PYTHON'
+          from importlib.metadata import requires, version
+          from packaging.requirements import Requirement
+          import maxwell_mlx
+
+          assert version("maxwell-mlx") == maxwell_mlx.__version__
+          dependencies = {r.name for spec in requires("maxwell-mlx") or ()
+                          if (r := Requirement(spec)).marker is None}
+          assert {"mlx", "numpy", "scipy", "matplotlib"} <= dependencies, dependencies
+          PYTHON
       - name: Run pytest on the MLX CPU backend
         run: |
           python3 - <<'PYTHON'
