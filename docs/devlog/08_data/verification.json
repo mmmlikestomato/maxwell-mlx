@@ -1,0 +1,195 @@
+{
+  "revision": "0dc318a",
+  "tested_tree": "4eaf5aa",
+  "platform": "Apple M3, Python 3.13.2, MLX 0.32.5, NumPy 2.5.5, SciPy 1.18.1",
+  "fallback": [
+    {
+      "case": "zero",
+      "mode": "implicit",
+      "used_extrapolation": false,
+      "reason": "zero_signal",
+      "transpose_abs": 6.938893903907228e-18
+    },
+    {
+      "case": "zero",
+      "mode": "frozen",
+      "used_extrapolation": false,
+      "reason": "zero_signal",
+      "transpose_abs": 6.938893903907228e-18
+    },
+    {
+      "case": "dc",
+      "mode": "implicit",
+      "used_extrapolation": false,
+      "reason": "unresolved_decay",
+      "transpose_abs": 0.0
+    },
+    {
+      "case": "dc",
+      "mode": "frozen",
+      "used_extrapolation": false,
+      "reason": "unresolved_decay",
+      "transpose_abs": 0.0
+    },
+    {
+      "case": "undamped",
+      "mode": "implicit",
+      "used_extrapolation": false,
+      "reason": "unresolved_decay",
+      "transpose_abs": 6.938893903907228e-18
+    },
+    {
+      "case": "undamped",
+      "mode": "frozen",
+      "used_extrapolation": false,
+      "reason": "unresolved_decay",
+      "transpose_abs": 6.938893903907228e-18
+    },
+    {
+      "case": "nondecay",
+      "mode": "implicit",
+      "used_extrapolation": false,
+      "reason": "unresolved_decay",
+      "transpose_abs": 6.938893903907228e-18
+    },
+    {
+      "case": "nondecay",
+      "mode": "frozen",
+      "used_extrapolation": false,
+      "reason": "unresolved_decay",
+      "transpose_abs": 6.938893903907228e-18
+    }
+  ],
+  "fit_comparison": {
+    "relative_errors": {
+      "implicit": [
+        7.3630236638866364e-06,
+        4.441044086034296e-06,
+        2.1229397217936707e-07
+      ],
+      "frozen": [
+        0.002235262208018507,
+        0.00957129687507241,
+        0.0020220905514918286
+      ]
+    },
+    "means": {
+      "implicit": 4.005453907366767e-06,
+      "frozen": 0.004609549878194248
+    },
+    "ratio": 1150.8183553720187
+  },
+  "frequency_delta": -7.121481182537082e-11,
+  "matching_window_rows": 9,
+  "part_b_matches": true,
+  "cavity_99_cells": [
+    {
+      "steps": 2459,
+      "relative_l2": 6.447482181811355e-06,
+      "max_relative": 9.272510258202768e-06,
+      "worst_cell": [
+        15,
+        16
+      ]
+    },
+    {
+      "steps": 4099,
+      "relative_l2": 2.107820226093088e-06,
+      "max_relative": 3.2305398459329164e-06,
+      "worst_cell": [
+        18,
+        14
+      ]
+    }
+  ],
+  "weak_probe": [
+    {
+      "n": 400,
+      "noise": 0.0,
+      "relative": [
+        1.1049827719489258e-11
+      ],
+      "median": 1.1049827719489258e-11,
+      "under_two_percent": 1
+    },
+    {
+      "n": 400,
+      "noise": 1e-05,
+      "relative": [
+        0.06956745298902933,
+        0.013668766373511998,
+        0.0030538424500617944,
+        0.0076709661648461935,
+        0.0027335737791978065,
+        0.016705840055118326,
+        0.006988884847396015,
+        0.0066650473665792465
+      ],
+      "median": 0.007329925506121104,
+      "under_two_percent": 7
+    },
+    {
+      "n": 400,
+      "noise": 0.0001,
+      "relative": [
+        0.3283586258429747,
+        0.22654236257441895,
+        0.1377104362680147,
+        0.04576631595735603,
+        0.029700853582647402,
+        0.08136156723001997,
+        0.16795538521497944,
+        0.09132768301781868
+      ],
+      "median": 0.1145190596429167,
+      "under_two_percent": 0
+    },
+    {
+      "n": 800,
+      "noise": 0.0,
+      "relative": [
+        6.044054146059352e-13
+      ],
+      "median": 6.044054146059352e-13,
+      "under_two_percent": 1
+    },
+    {
+      "n": 800,
+      "noise": 1e-05,
+      "relative": [
+        0.022344553202327755,
+        0.009308670851470358,
+        0.007268926483564142,
+        0.0071014351690029676,
+        0.013704370681642875,
+        0.001348049215333269,
+        0.011905813544018762,
+        0.011348370659231
+      ],
+      "median": 0.010328520755350679,
+      "under_two_percent": 7
+    },
+    {
+      "n": 800,
+      "noise": 0.0001,
+      "relative": [
+        0.20655705719615236,
+        0.1327883196423627,
+        0.07137451950896034,
+        0.07605818850381152,
+        0.17066430339364802,
+        0.00114127630250338,
+        0.10835843515197852,
+        0.12177501887047804
+      ],
+      "median": 0.11506672701122828,
+      "under_two_percent": 1
+    }
+  ],
+  "regression": {
+    "targeted-final": "26 passed in 7.37s",
+    "cpu": "46 passed in 6.45s",
+    "gpu": "46 passed in 9.18s",
+    "wheel_cpu": "46 passed in 6.07s"
+  }
+}

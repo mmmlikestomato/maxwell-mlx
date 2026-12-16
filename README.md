@@ -85,7 +85,7 @@ print(maxwell_mlx.device_summary())
 [Example 03](examples/03_highq_cavity_extrap.py) separates a simulated cavity from a synthetic optimization experiment.
 
 - **MLX cavity, Q ≈ 160.** At 2,459 steps ($0.6\tau$), the direct sensitivity differed from the 45,000-step reference by 90.75%. Extrapolation reduced that difference to **0.02%**. Both use a central difference with $\Delta\varepsilon=0.002$. The example estimates resonance from 12,000 baseline samples.
-- **Same-fit gradient check.** With identical polished poles and residues, the frozen approximation's mean relative error was **about 1,151×** the implicit VJP's on three seeded directions at FD step `1e-5`. The [earlier audit](docs/devlog/07_release_review.md) measured about 2,500× before the solver update. The ratio depends on the finite-difference step.
+- **[Same-fit gradient check](docs/devlog/08_phase4_hardening.md).** With identical polished poles and residues, the frozen approximation's mean relative error was **about 1,151×** the implicit VJP's on three seeded directions at FD step `1e-5`. The [earlier audit](docs/devlog/07_release_review.md) measured about 2,500× before the solver update. The ratio depends on the finite-difference step.
 - **Synthetic dual-pole filter, Q = 400.** The short and long loops use 2,546 and 16,807 samples per iteration. The **6.6×** ratio describes sample counts. The analytical model provides no end-to-end FDTD timing. After 45 Adam updates the short-window center dip improved from −3.86 dB to **−0.41 dB** with extrapolation. The long direct reference retained −0.44 dB.
 
 Check `used_extrapolation` and `fallback_reason` before using a completed spectrum. For unresolved modes, compare the retained rank and gradient across window lengths and SVD thresholds.
