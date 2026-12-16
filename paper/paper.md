@@ -11,11 +11,11 @@ tags:
   - MLX
 authors:
   - name: Jianqiang Ma
-    orcid: 0000-0000-0000-0000  # TODO: replace with your real ORCID before submitting
+    orcid: 0009-0006-9799-0005
     corresponding: true
     affiliation: 1
 affiliations:
-  - name: University of Kassel, Kassel, Germany  # TODO: optionally add Faculty / Department
+  - name: Department of Electrical and Computer Engineering, University of Kassel, Kassel, Germany
     index: 1
 date: 16 December 2026
 bibliography: paper.bib
