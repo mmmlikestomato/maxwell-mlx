@@ -32,12 +32,13 @@ pytest
 - **Phase 1（2D FDTD + CPML）**：`mx.compile` 算子融合峰值达 **903.7 Mcells/s**（`256×256`，较 NumPy CPU **4.03×**；`1024×1024` 达 **681.9 Mcells/s / 3.28×**）；CPML 吸收反射低至 **-102.65 dB（TMz）/ -102.53 dB（TEz）**；PEC 腔体 $\text{TM}_{11}$ 误差 **0.124%**；离散 Yee 辛能量漂移 **$2.05 \times 10^{-7}$**。
 - **Phase 2（反向场重建伴随 + 自由拓扑逆向设计）**：`256×256` 网格从 100 步扩至 1600 步峰值 Metal 显存压平在 **88.2 → 93.0 MB**（较传统全历史 AD 省 **9.0×**）；梯度与全历史 `mx.grad` 逐像素误差 **< $10^{-5}$**；**30.0 秒**在 M3 上跑完 100 轮 1.50–1.60 μm 宽带 90° 硅光波导弯头优化，**硬二值化传输率达 98.64%**（分波长 97.36% / 99.45% / 98.31%）。
 - **Phase 3（PNGF 亚毫秒级引擎 + ±50 nm 公差鲁棒 Min-Max 优化 + GDSII）**：预计算仅 **0.86 秒**（39.1 MB 内存），单次试算 **0.0149 ms**，较全量 2D FDFD 提速 **2,041×**，复算精度 **$1.51 \times 10^{-14}$**；50:50 硅光功分器经 7.94 秒鲁棒 Min-Max 优化后，±50 nm 刻蚀最差传输率从 **15.5% 跃升至 87.0%（+71.5%）**，并直接导出可进 KLayout 的二进制 `.gds` 与 `.svg` 版图。
+- **Phase 4（高 Q 灵敏度延迟收敛 + 隐式微分 Matrix Pencil 闭环外推）**：在 M3 MLX 2D 高 Q 腔体（$Q=160$）上仅跑 $T=0.6\tau$（较 $6.6\tau$ 缩短 **11×**）即将灵敏度误差从 **90.75% 压至 0.02%**；含噪弱信号上精确隐式微分 VJP 误差 **$9\times 10^{-7}\text{–}3.2\times 10^{-6}$**，较 1 项冻结导数领先 **> 100,000×**；双极点滤波器 $1.0\tau$ 闭环优化彻底消除 **-3.86 dB** 过耦合通带塌陷（对齐至 **-0.41 dB**，提速 **6.6×**）。
 
 ---
 
 ## 开发进度与留档
 
 - 总体方案与验收标准：[PLAN.md](PLAN.md)
-- 数学推导与架构设计：[docs/design/](docs/design/)（已更新 [01_yee_cpml_mlx.md](docs/design/01_yee_cpml_mlx.md)、[02_reverse_reconstruction_adjoint.md](docs/design/02_reverse_reconstruction_adjoint.md)、[03_pngf_woodbury_robust.md](docs/design/03_pngf_woodbury_robust.md)）
-- 分阶段研发日志与踩坑记录：[docs/devlog/](docs/devlog/)（已更新 [00_setup.md](docs/devlog/00_setup.md)、[01_fdtd_mlx.md](docs/devlog/01_fdtd_mlx.md)、[02_reverse_adjoint.md](docs/devlog/02_reverse_adjoint.md)、[03_pngf_engine.md](docs/devlog/03_pngf_engine.md)）
-- M3 实测性能基准：[benchmarks/](benchmarks/)（已更新 [phase1_m3_fdtd.json](benchmarks/phase1_m3_fdtd.json)、[phase2_memory_wall.json](benchmarks/phase2_memory_wall.json)、[phase2_waveguide_bend.json](benchmarks/phase2_waveguide_bend.json)、[phase3_pngf_splitter.json](benchmarks/phase3_pngf_splitter.json)）
+- 数学推导与架构设计：[docs/design/](docs/design/)（已更新 [01_yee_cpml_mlx.md](docs/design/01_yee_cpml_mlx.md)、[02_reverse_reconstruction_adjoint.md](docs/design/02_reverse_reconstruction_adjoint.md)、[03_pngf_woodbury_robust.md](docs/design/03_pngf_woodbury_robust.md)、[04_implicit_matrix_pencil_sensitivity.md](docs/design/04_implicit_matrix_pencil_sensitivity.md)）
+- 分阶段研发日志与踩坑记录：[docs/devlog/](docs/devlog/)（已更新 [00_setup.md](docs/devlog/00_setup.md)、[01_fdtd_mlx.md](docs/devlog/01_fdtd_mlx.md)、[02_reverse_adjoint.md](docs/devlog/02_reverse_adjoint.md)、[03_pngf_engine.md](docs/devlog/03_pngf_engine.md)、[04_highq_sensitivity.md](docs/devlog/04_highq_sensitivity.md)）
+- M3 实测性能基准：[benchmarks/](benchmarks/)（已更新 [phase1_m3_fdtd.json](benchmarks/phase1_m3_fdtd.json)、[phase2_memory_wall.json](benchmarks/phase2_memory_wall.json)、[phase2_waveguide_bend.json](benchmarks/phase2_waveguide_bend.json)、[phase3_pngf_splitter.json](benchmarks/phase3_pngf_splitter.json)、[phase4_highq_extrap.json](benchmarks/phase4_highq_extrap.json)）

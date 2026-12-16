@@ -80,6 +80,16 @@ print(maxwell_mlx.device_summary())
   <img src="docs/assets/phase3_pngf_splitter_robust.png" width="88%" alt="PNGF Standard vs Fabrication-Robust Min-Max 50:50 Power Splitter" />
 </p>
 
+### Phase 4: High-Q FDTD Delayed Sensitivity Convergence & Implicit-Diff Matrix Pencil (`arXiv:2610.28496`)
+
+- **11× shorter high-Q sensitivity solves on M3 MLX FDTD ($Q = 160$)**: At $T = 0.6\tau$ (2,459 steps), direct DFT sensitivity error is **90.75%** (needing $6.6\tau = 27,050$ steps to hit 1.06%), while our Matrix Pencil extrapolation hits **0.02%** error.
+- **> 100,000× lower weak-signal gradient error**: Exact Implicit-Function-Theorem VJP (`mode="implicit"`) reaches **$9.0\times 10^{-7}$–$3.2\times 10^{-6}$** vs **15.7%–405%** for the 1-term frozen derivative on noisy single-channel signals.
+- **Flagship Showcase #3 (`examples/03_highq_cavity_extrap.py`)**: Solves in-the-loop optimization of a $Q = 400$ dual-pole bandpass filter at $T = 1.0\tau$ (**6.6× faster**), eliminating the naive **-3.86 dB** over-coupled passband dip down to **-0.41 dB** (matching the $6.6\tau$ reference at -0.44 dB).
+
+<p align="center">
+  <img src="docs/assets/phase4_highq_sensitivity.png" width="96%" alt="High-Q FDTD Delayed Sensitivity Convergence and Dual-Pole In-the-Loop Extrapolation" />
+</p>
+
 ---
 
 ## Roadmap
@@ -88,7 +98,7 @@ print(maxwell_mlx.device_summary())
 - [x] **Phase 1**: Core Apple MLX 2D TM/TE FDTD + CPML + analytical validation (**-102 dB** CPML, **904 Mcells/s** on M3)
 - [x] **Phase 2**: Memory-wall-free Reverse-Reconstruction Adjoint (**flat ~90 MB RAM**, **98.6% hard-binary** broadband 90° bend in **30s**)
 - [x] **Phase 3**: Sub-millisecond PNGF (**2,041× speedup**, **$1.5\times 10^{-14}$** exactness) + **±50 nm Robust Min-Max 50:50 splitter** & **GDSII** export
-- [ ] **Phase 4**: High-Q resonant FDTD sensitivity delayed-convergence benchmark & implicit-diff extrapolation fix
+- [x] **Phase 4**: High-Q FDTD delayed sensitivity (**0.02%** at $0.6\tau$, **11× shorter**) + **in-the-loop implicit-diff Matrix Pencil** (**-3.86 dB → -0.41 dB** dip fix)
 - [ ] **Phase 5**: Benchmarks, animations, documentation & `v0.1.0` public release
 
 See [PLAN.md](PLAN.md) for the full architecture and numerical acceptance criteria, and [docs/devlog/](docs/devlog/) for phase-by-phase engineering logs.
