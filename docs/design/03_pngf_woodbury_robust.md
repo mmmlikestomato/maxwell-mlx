@@ -14,7 +14,7 @@ During inverse design, the vast majority of the domain (air box, PMLs, input/out
 $$Z_{\text{dd}} = G^T A_0^{-1} G \in \mathbb{C}^{N_{\text{des}} \times N_{\text{des}}}, \qquad Z_{\text{od}} = S^T A_0^{-1} G \in \mathbb{C}^{N_{\text{out}} \times N_{\text{des}}}$$
 $$E_d = G^T A_0^{-1} B \in \mathbb{C}^{N_{\text{des}} \times N_{\text{inc}}}, \qquad F = S^T A_0^{-1} B \in \mathbb{C}^{N_{\text{out}} \times N_{\text{inc}}}$$
 
-On Apple M3 (`104×84` grid, $N_{\text{des}} = 1600$), precomputation takes **0.86 s** and uses **39.1 MB active** Green-matrix RAM (**78.2 MB total** when `keep_reset_copy=True` retains a background snapshot for instant `reset()`).
+On Apple M3 (`104×84` grid, $N_{\text{des}} = 1600$), precomputation takes **0.86 s** and uses **39.1 MiB active** Green-matrix RAM (**78.3 MiB total** when `keep_reset_copy=True` retains a background snapshot for instant `reset()`).
 
 ---
 
