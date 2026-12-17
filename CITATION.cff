@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-title: "maxwell-mlx: Apple Silicon Native Differentiable Electromagnetics and Sub-Millisecond Inverse Design"
+title: "maxwell-mlx: Differentiable 2D Electromagnetics and Photonic Inverse Design on Apple Silicon"
 message: "If you use this software in your research, please cite it using the metadata from this file."
 type: software
 authors:
@@ -9,8 +9,7 @@ authors:
     orcid: "https://orcid.org/0009-0006-9799-0005"
 repository-code: "https://github.com/mmmlikestomato/maxwell-mlx"
 license: MIT
-version: "0.1.0"
-date-released: "2026-12-16"
+version: "0.1.1"
 keywords:
   - computational electromagnetics
   - FDTD
