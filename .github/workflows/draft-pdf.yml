@@ -1,0 +1,29 @@
+name: JOSS draft PDF
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "paper/**"
+      - ".github/workflows/draft-pdf.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  paper:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Typeset the manuscript with Open Journals
+        uses: openjournals/openjournals-draft-action@af22ceb4b8f9eff6b3a13c05747ccc2f573cf2e6
+        with:
+          journal: joss
+          paper-path: paper/paper.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: joss-draft
+          path: paper/paper.pdf
+          if-no-files-found: error

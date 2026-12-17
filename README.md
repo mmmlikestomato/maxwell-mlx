@@ -36,12 +36,12 @@ Use a Mac with Apple Silicon to simulate waves, optimize a two-dimensional layou
 
 ## Quickstart (Apple Silicon macOS)
 
-Use Python 3.11 or later. **Install from the main branch until the next verified release.** The original v0.1.0 tag fails to build due to misplaced dependency metadata. See the [changelog](CHANGELOG.md).
+Use Python 3.11 or later. Use [v0.1.1](https://github.com/mmmlikestomato/maxwell-mlx/releases/tag/v0.1.1) to reproduce these results. The original v0.1.0 tag fails to build due to misplaced dependency metadata. See the [changelog](CHANGELOG.md).
 
-[Executable API guide](docs/api.md) · [Examples](examples/README.md) · [Research workflow](docs/research.md) · [Report a result or get help](CONTRIBUTING.md) · [Citation](CITATION.cff)
+[Executable API guide](docs/api.md) · [Examples](examples/README.md) · [Research workflow](docs/research.md) · [Meep and Ceviche comparisons](benchmarks/comparison/README.md) · [Report a result or get help](CONTRIBUTING.md) · [Citation](CITATION.cff)
 
 ```bash
-git clone https://github.com/mmmlikestomato/maxwell-mlx.git
+git clone --branch v0.1.1 https://github.com/mmmlikestomato/maxwell-mlx.git
 cd maxwell-mlx
 python3 -m venv .venv
 source .venv/bin/activate

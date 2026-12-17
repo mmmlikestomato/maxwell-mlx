@@ -1,6 +1,6 @@
 # JOSS 投稿待办与验收记录
 
-更新于 2026-12-17。**当前为本地候选版本，暂不投稿。** 状态里的“本地完成”仅指列出的操作已有本机证据。只有远端页面或运行记录可以证明公开发布、CI 或社区使用。第一责任人为维护者，作者声明必须由署名人本人完成。
+更新于 2026-12-17。**软件发行与论文投稿分开处理。论文仍为草稿，暂不投稿。** 状态里的“本地完成”仅指列出的操作已有本机证据。只有远端页面或运行记录可以证明公开发布、CI 或社区使用。第一责任人为维护者，作者声明必须由署名人本人完成。
 
 依据为 [JOSS 预审要求与 AI 政策](https://joss.readthedocs.io/en/latest/submitting.html)、[稿件格式](https://joss.readthedocs.io/en/latest/paper.html)和[评审标准](https://joss.readthedocs.io/en/latest/review_criteria.html)。下面的日期和复验办法是项目安排，投稿时重新查阅期刊要求。
 
@@ -8,18 +8,18 @@
 
 | 编号 | 事项 | 当前状态与证据 | 责任人及完成条件 |
 |---|---|---|---|
-| J01 | 公开开发与持续迭代 | 等待积累。2026-12-16 的基线 6275699 含 19 次同日提交 | 维护者保存可核实的首次公开日期。公开超过六个月且期间有基于实际问题的持续改进后再评估。若从 12 月 16 日起算，建议 2027 年 6 月下旬复查 |
-| J02 | 软件许可、作者和引用 | 本地完成。[MIT](../../LICENSE)、[CITATION.cff](../../CITATION.cff)、包版本及作者 ORCID 已对照 | 作者核对署名资格、机构、ORCID、授权和第三方材料。正式发行时补实际发布日期 |
-| J03 | 旧版本无法安装 | 本地修复。保留 v0.1.0，准备 0.1.1。[更新记录](../../CHANGELOG.md) | 维护者获准后发布经验证的修复版，在 GitHub 旧版本说明中指向新版本。按发布清单从远端重装 |
-| J04 | 安装、测试与 CI | 本地完成。[CPU、Metal、安装包和研究复核](../devlog/10_joss_readiness.md)。旧版 [CI #2](https://github.com/mmmlikestomato/maxwell-mlx/actions/runs/49889708645) 已通过 | 发布负责人等新提交推送后核对对应 SHA 的 CI，记录链接。Metal 单独记录本机结果 |
+| J01 | 公开开发与持续迭代 | 等待积累。GitHub 仓库创建于 2026-12-16，至 84667d8 的 23 次提交分布在两天内 | 维护者保存可核实的首次公开日期。公开超过六个月且期间有基于实际问题的持续改进后再评估。若从 12 月 16 日起算，建议 2027 年 6 月下旬复查 |
+| J02 | 软件许可、作者和引用 | 本地完成。[MIT](../../LICENSE)、[CITATION.cff](../../CITATION.cff)、包版本及作者 ORCID 已对照 | 作者核对署名资格、机构、ORCID、授权和第三方材料。核对发行日期和标签 |
+| J03 | 旧版本无法安装 | 保留 v0.1.0，改用 [v0.1.1](https://github.com/mmmlikestomato/maxwell-mlx/releases/tag/v0.1.1)。[更新记录](../../CHANGELOG.md) | 核对修复版包摘要、旧版本说明和远端标签重装记录 |
+| J04 | 安装、测试与 CI | 本地完成。[CPU、Metal、安装包和研究复核](../devlog/10_joss_readiness.md)。雷达版本 [CI #4](https://github.com/mmmlikestomato/maxwell-mlx/actions/runs/50134090035) 已通过。发行版见 [CI 记录](https://github.com/mmmlikestomato/maxwell-mlx/actions/workflows/ci.yml) | 发布负责人等新提交推送后核对对应 SHA 的 CI，记录链接。Metal 单独记录本机结果 |
 | J05 | API、示例与故障定位 | 本地完成。[可执行教程](../api.md)、[四示例](../../examples/README.md)、[反馈格式](../feedback.md) | 合作者在新环境试用，记录系统、命令、实际结果及不清楚之处。无法安装也作为有效反馈 |
 | J06 | 社区支持与变更流程 | 本地完成。[贡献指南](../../CONTRIBUTING.md)、[问题表单](../../.github/ISSUE_TEMPLATE/)、[PR 模板](../../.github/PULL_REQUEST_TEMPLATE.md) | 维护者公开后核验未登录可浏览代码和问题，用户可提问、提交变更。按下方格式处理真实反馈 |
-| J07 | 项目内部研究使用 | 有实际证据。[弱模态研究](../research.md)、[64 组原始对照](../devlog/10_data/weak_mode.json)、[腔体验证](../devlog/08_phase4_hardening.md) | 作者复核研究问题、参考量、局限及其如何影响研究决策。补可公开的应用或预印本链接，如有 |
+| J07 | 项目内部研究使用 | 有实际证据。[弱模态研究](../research.md)、[64 组原始对照](../devlog/10_data/weak_mode.json)、[腔体验证](../devlog/08_phase4_hardening.md)、[Meep 与 Ceviche 对照](../../benchmarks/comparison/README.md) | 作者复核研究问题、参考量、局限及其如何影响研究决策。补可公开的应用或预印本链接，如有 |
 | J08 | 外部使用与同行反馈 | 待真实试用。未把维护者自测计作第三方结果 | 维护者邀请同行按[试用单](../feedback.md)复现。收集同意后记录问题、处理结果和复测。外部用户数量没有固定门槛 |
 | J09 | 论文结构、软件比较和取舍 | 本地改稿完成。[paper.md](../../paper/paper.md) 包含八个章节，说明为何单独开发、精度与内存权衡以及研究使用 | 作者审定范围和贡献，复核引文、技术内容和日期。最终按 JOSS 模板检查排版与参考文献 |
 | J10 | AI 使用及人类责任 | 待作者核实。已明确可确认的工具与辅助范围，已撤下未经核实的全面审核声明 | 作者填写[核验表](author_review.md)，补齐实际工具和版本，亲自审阅、编辑、验证并确认核心决策后更新论文 |
 | J11 | 致谢、资助、关联出版 | 待作者核实。草稿已标注待确认 | 作者确认资助、贡献者、利益关系和关联论文。若另投方法稿，明确内容分工并在投稿时申报 |
-| J12 | 论文编译、最终版本与归档 | 本机 Pandoc 引文预览完成。正式 JOSS PDF 及版本归档待办 | 作者确认全部草稿标志已清理，检查正式 PDF。按编辑流程归档最终审核版本，登记准确版本、归档 DOI 和引用信息 |
+| J12 | 论文编译、最终版本与归档 | 本机 Pandoc 引文预览完成。[Open Journals 草稿工作流](https://github.com/mmmlikestomato/maxwell-mlx/actions/workflows/draft-pdf.yml) 生成预览。最终 PDF 和评审版本归档待办 | 作者确认全部草稿标志已清理，检查正式 PDF。按编辑流程归档最终审核版本，登记准确版本、归档 DOI 和引用信息 |
 
 ## 试用反馈与证据闭环
 

@@ -21,6 +21,10 @@ def main():
     if args.report and args.report.exists():
         parser.error("Choose a new report path")
     root = Path(__file__).resolve().parents[1]
+    installed = version("maxwell-mlx")
+    if maxwell_mlx.__version__ != installed:
+        print(f"Warning: imported {maxwell_mlx.__version__}, installed metadata {installed}. "
+              "Reinstall before release checks.", file=sys.stderr)
     target = getattr(mx, args.backend)
     if args.backend == "gpu" and not mx.metal.is_available():
         parser.error("Metal is unavailable. Try cpu and report this limitation.")
@@ -51,7 +55,7 @@ def main():
         except (OSError, subprocess.CalledProcessError):
             rev = None
         report = dict(checkout=rev, package=maxwell_mlx.__version__,
-                      environment=info, backend=args.backend, exit_code=int(code),
+                      installed_version=installed, environment=info, backend=args.backend, exit_code=int(code),
                       dependencies={p: version(p) for p in ("numpy", "scipy", "pytest", "matplotlib")},
                       seconds=round(time.perf_counter() - start, 2), tests=stats)
         with args.report.open("x", encoding="utf-8") as file:

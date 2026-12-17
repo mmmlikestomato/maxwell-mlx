@@ -39,7 +39,7 @@ def main():
     if citations - keys:
         errors.append(f"Missing bibliography keys: {sorted(citations - keys)}")
     documents = ["README.md", "README_zh.md", "CONTRIBUTING.md", "CHANGELOG.md",
-                 "benchmarks/README.md", "examples/README.md", "docs/api.md",
+                 "benchmarks/README.md", "benchmarks/comparison/README.md", "examples/README.md", "docs/api.md",
                  "docs/research.md", "docs/feedback.md", "docs/joss/README.md",
                  "docs/joss/author_review.md", "docs/devlog/10_joss_readiness.md", "paper/paper.md"]
     links = 0

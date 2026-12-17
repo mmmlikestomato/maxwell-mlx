@@ -32,12 +32,12 @@
 
 ## 快速开始（Apple Silicon macOS）
 
-使用 Python 3.11 或以上版本。旧标签 v0.1.0 的依赖配置有误，无法构建。请先从 main 分支安装，详见[更新日志](CHANGELOG.md)。
+使用 Python 3.11 或以上版本。旧标签 v0.1.0 的依赖配置有误，无法构建。请使用 [v0.1.1](https://github.com/mmmlikestomato/maxwell-mlx/releases/tag/v0.1.1)，详见[更新日志](CHANGELOG.md)。
 
-[可执行 API 指南](docs/api.md) · [示例](examples/README.md) · [研究复现实验](docs/research.md) · [反馈和支持](CONTRIBUTING.md) · [引用](CITATION.cff)
+[可执行 API 指南](docs/api.md) · [示例](examples/README.md) · [研究复现实验](docs/research.md) · [Meep 和 Ceviche 独立对照](benchmarks/comparison/README.md) · [反馈和支持](CONTRIBUTING.md) · [引用](CITATION.cff)
 
 ```bash
-git clone https://github.com/mmmlikestomato/maxwell-mlx.git
+git clone --branch v0.1.1 https://github.com/mmmlikestomato/maxwell-mlx.git
 cd maxwell-mlx
 python3 -m venv .venv
 source .venv/bin/activate

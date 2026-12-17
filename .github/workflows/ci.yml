@@ -17,7 +17,10 @@ jobs:
       - name: Build and install the package with test dependencies
         run: |
           python3 -m pip install --upgrade pip
-          python3 -m pip install ".[dev]"
+          python3 -m pip install build
+          python3 -m build
+          python3 -m pip install "$(echo dist/*.whl)[dev]"
+          tar -xzf dist/*.tar.gz -C dist
           python3 -m pip check
           python3 -I - <<'PYTHON'
           from importlib.metadata import requires, version
@@ -30,6 +33,8 @@ jobs:
           assert {"mlx", "numpy", "scipy", "matplotlib"} <= dependencies, dependencies
           PYTHON
       - name: Run CPU suite and executable API guide
-        run: python3 -I tools/verify.py cpu
+        run: |
+          cd dist/maxwell_mlx-*/
+          python3 -I tools/verify.py cpu
       - name: Check manuscript references and project metadata
         run: python3 -I tools/check_joss.py

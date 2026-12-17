@@ -31,6 +31,10 @@ Each row records the two references and both derivatives. Relative error is the 
 
 Local columns use the 1e−5 step and report fractions. The implicit derivative was closer to the local reference in 64 of 64 paired cases at both 1e−5 and 3e−6. It was closer to the physical reference in 38 of 64 cases. At the higher noise level neither method reached 2% physical error in any trial. This is a synthetic two-mode stress test. It provides no estimate of success on other devices or experimental measurements.
 
+## Which errors can two solvers share?
+
+[Reproduce the Meep and Ceviche checks](../benchmarks/comparison/README.md). On the coarsest cavity grid the two time-domain solvers agreed within one part per million, yet both missed the analytical frequency by about 0.069%. Refining the grid reduced this shared error. The second test compares the complex fields and one sensitivity of a discrete frequency-domain problem. The [archived comparison](../benchmarks/comparison/) runs without either optional reference package.
+
 ## Additional workflows
 
 | Workflow | Reference and interpretation |
@@ -39,4 +43,4 @@ Local columns use the 1e−5 step and report fractions. The implicit derivative 
 | [Bend](../examples/01_waveguide_bend_fdtd.py) | Check the binary transmission and reconstruction storage. [Adjoint tests](../tests/test_adjoint2d.py) compare gradients with full-history autodiff and finite differences. |
 | [Splitter](../examples/02_splitter_pngf_robust.py) | Compare nominal, eroded and dilated masks, a fresh frequency-domain solve and saved geometry. The nominal transmission trade-off is 97.02% to 90.32% for a worst-case change from 15.50% to 87.04%. |
 
-Run [all examples in isolation](../examples/README.md) to avoid overwriting reference outputs. For a result that differs, use the [feedback format](feedback.md). The records above document internal use. Document independent reproductions and downstream use separately with consent.
+Run [examples 00–03 in isolation](../examples/README.md) to avoid overwriting reference outputs. For a result that differs, use the [feedback format](feedback.md). The records above document internal use. Document independent reproductions and downstream use separately with consent.

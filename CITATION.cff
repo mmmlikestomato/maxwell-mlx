@@ -10,6 +10,7 @@ authors:
 repository-code: "https://github.com/mmmlikestomato/maxwell-mlx"
 license: MIT
 version: "0.1.1"
+date-released: 2026-12-17
 keywords:
   - computational electromagnetics
   - FDTD

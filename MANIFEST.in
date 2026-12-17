@@ -1,0 +1,7 @@
+# The radar regression tests load these files relative to the source root.
+include examples/05_radar_echo.py examples/radar.html examples/06_phased_array_radar.py
+include benchmarks/phased_array_field_frames.npz
+include benchmarks/phased_array_radar.json benchmarks/phased_array_radar_metal.json
+include benchmarks/solver_comparison.py benchmarks/comparison/*.json benchmarks/comparison/README.md
+include tools/verify.py docs/api.md
+include CHANGELOG.md CITATION.cff
