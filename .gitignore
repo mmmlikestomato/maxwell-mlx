@@ -15,6 +15,7 @@ build/
 tmp/
 *.npy
 *.npz
+!benchmarks/phased_array_field_frames.npz
 *.h5
 *.hdf5
 *.pkl

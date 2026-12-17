@@ -33,3 +33,48 @@ The self-contained Chinese report switches among six simulated positions and a c
 [Measurements and model assumptions](../docs/devlog/11_wifi_apartment.md) · [Raw scores and timings](../benchmarks/wifi_apartment.json)
 
 ![Two-band simulation of a corner and a central position](../docs/assets/wifi_apartment.png)
+
+<a id="radar"></a>
+
+## 05 · How does radar find an object?
+
+Download [the offline lab](../docs/radar-demo.html) and open it locally. The Chinese interface replays 20 precomputed scenes. Select 双目标, keep the 0.48 m range difference and alternate between 短 and 长 to see two envelope peaks merge. The field movie and receiver time cursor share the same simulation clock.
+
+Run from the checkout with the development dependencies installed. Choose a new output directory. The script creates `report.html` and `measurements.json`.
+
+```bash
+python -I examples/05_radar_echo.py --backend numpy --out /tmp/my-radar
+open /tmp/my-radar/report.html
+```
+
+The default uses the project's MLX FDTD2D solver. Select `--backend cpu` for MLX CPU or `--backend numpy` for the double precision reference if importing MLX requires a Metal device. Both paths use the same TMz step and CPML profiles. The checked-in demo and [peak data](../benchmarks/radar_echo.json) use NumPy.
+
+[Experiment notes](../docs/devlog/12_radar_echo.md) · [Simulation](05_radar_echo.py) · [Page template](radar.html) · [Tests](../tests/test_radar_echo.py)
+
+<a id="phased-array"></a>
+
+## 06 · Phased-array radar scan
+
+This 2D TMz simulation sweeps a 16-element array across 19 beam directions and forms a range–bearing map by receive delay-and-sum and pulse matched filtering. It writes the receiver traces, beamformed map, detections, and a broadside field movie. No interactive page is generated.
+
+Run the full CPU reference in a fresh directory. Each run stores its broadside frames beside the JSON. Use a separate directory for each backend.
+
+```bash
+python -I examples/06_phased_array_radar.py --backend numpy --out /tmp/my-array/scan.json
+```
+
+On a Mac where MLX can access Metal, use `--backend mlx`. Use `--backend cpu` to ask MLX for its CPU device. Both MLX options use the existing `FDTD2D` solver. On an Apple M3 the archived NumPy and Metal runs took 294.5 s and 46.9 s respectively. Both found the same three peaks. These are single runs with different arithmetic precision.
+
+To check both archived scans without rerunning FDTD, run `python -I -m pytest tests/test_phased_array_radar.py`. To redraw the archived plots, run `python -I tools/plot_phased_array_radar.py`. The Chinese labels use Hiragino Sans GB on macOS.
+
+To plot your own run, pass the matching JSON and field frames.
+
+```bash
+python -I tools/plot_phased_array_radar.py \
+  --data /tmp/my-array/scan.json \
+  --frames /tmp/my-array/phased_array_field_frames.npz \
+  --png /tmp/phased-array-radar.png \
+  --gif /tmp/phased-array-radar.gif
+```
+
+[Static figure](../docs/assets/phased_array_radar.png) · [Scan animation](../docs/assets/phased_array_radar_scan.gif) · [NumPy scan](../benchmarks/phased_array_radar.json) · [Metal scan](../benchmarks/phased_array_radar_metal.json) · [Experiment notes](../docs/devlog/13_phased_array_radar.md) · [Simulation](06_phased_array_radar.py) · [Plotting tool](../tools/plot_phased_array_radar.py) · [Regression tests](../tests/test_phased_array_radar.py)

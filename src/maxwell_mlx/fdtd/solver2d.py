@@ -10,6 +10,7 @@ from typing import Literal
 import mlx.core as mx
 import numpy as np
 
+from maxwell_mlx.core._tmz import step_tmz_cpml
 from maxwell_mlx.core.cpml import CPMLCoeffs2D, CPMLParams, build_cpml_2d
 from maxwell_mlx.core.grid import YeeGrid2D
 from maxwell_mlx.core.monitors import LineDFTMonitor2D, PointProbe2D
@@ -63,51 +64,24 @@ def _step_tmz_pec(
 
 
 def _step_tmz_cpml(
-    ez: mx.array,
-    hx: mx.array,
-    hy: mx.array,
-    psi_hx_y: mx.array,
-    psi_hy_x: mx.array,
-    psi_ez_x: mx.array,
-    psi_ez_y: mx.array,
-    ca_ez: mx.array,
-    cb_ez: mx.array,
-    ch_x: mx.array,
-    ch_y: mx.array,
-    b_ex: mx.array,
-    a_ex: mx.array,
-    inv_k_ex: mx.array,
-    b_ey: mx.array,
-    a_ey: mx.array,
-    inv_k_ey: mx.array,
-    b_hx: mx.array,
-    a_hx: mx.array,
-    inv_k_hx: mx.array,
-    b_hy: mx.array,
-    a_hy: mx.array,
-    inv_k_hy: mx.array,
-    inv_dx: float,
-    inv_dy: float,
+    ez: mx.array, hx: mx.array, hy: mx.array,
+    psi_hx_y: mx.array, psi_hy_x: mx.array,
+    psi_ez_x: mx.array, psi_ez_y: mx.array,
+    ca_ez: mx.array, cb_ez: mx.array,
+    ch_x: mx.array, ch_y: mx.array,
+    b_ex: mx.array, a_ex: mx.array, inv_k_ex: mx.array,
+    b_ey: mx.array, a_ey: mx.array, inv_k_ey: mx.array,
+    b_hx: mx.array, a_hx: mx.array, inv_k_hx: mx.array,
+    b_hy: mx.array, a_hy: mx.array, inv_k_hy: mx.array,
+    inv_dx: float, inv_dy: float,
 ) -> tuple[mx.array, mx.array, mx.array, mx.array, mx.array, mx.array, mx.array]:
-    """One 2D TMz Yee step with stretched-coordinate CPML."""
-    dez_dy = (ez[:, 1:] - ez[:, :-1]) * inv_dy
-    psi_hx_y = b_hy * psi_hx_y + a_hy * dez_dy
-    hx = hx - ch_y * (dez_dy * inv_k_hy + psi_hx_y)
-
-    dez_dx = (ez[1:, :] - ez[:-1, :]) * inv_dx
-    psi_hy_x = b_hx * psi_hy_x + a_hx * dez_dx
-    hy = hy + ch_x * (dez_dx * inv_k_hx + psi_hy_x)
-
-    dhy_dx = (hy[1:, 1:-1] - hy[:-1, 1:-1]) * inv_dx
-    psi_ez_x = b_ex * psi_ez_x + a_ex * dhy_dx
-
-    dhx_dy = (hx[1:-1, 1:] - hx[1:-1, :-1]) * inv_dy
-    psi_ez_y = b_ey * psi_ez_y + a_ey * dhx_dy
-
-    curl_h = (dhy_dx * inv_k_ex + psi_ez_x) - (dhx_dy * inv_k_ey + psi_ez_y)
-    ez_int = ca_ez * ez[1:-1, 1:-1] + cb_ez * curl_h
-    ez = mx.pad(ez_int, ((1, 1), (1, 1)))
-    return ez, hx, hy, psi_hx_y, psi_hy_x, psi_ez_x, psi_ez_y
+    return step_tmz_cpml(
+        ez, hx, hy, psi_hx_y, psi_hy_x, psi_ez_x, psi_ez_y,
+        ca_ez, cb_ez, ch_x, ch_y,
+        b_ex, a_ex, inv_k_ex, b_ey, a_ey, inv_k_ey,
+        b_hx, a_hx, inv_k_hx, b_hy, a_hy, inv_k_hy,
+        inv_dx, inv_dy, pad=mx.pad,
+    )
 
 
 def _step_tez_pec(

@@ -7,11 +7,14 @@ evaluated at exact staggered integer (E) and half-integer (H) Yee coordinates.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-import mlx.core as mx
 import numpy as np
 
 from maxwell_mlx.core.grid import YeeGrid2D
+
+if TYPE_CHECKING:
+    import mlx.core as mx
 
 
 @dataclass(frozen=True)
@@ -97,6 +100,14 @@ def _profile_1d(
 
 def build_cpml_2d(grid: YeeGrid2D, params: CPMLParams | None = None) -> CPMLCoeffs2D:
     """Build broadcastable MLX float32 CPML coefficient arrays for ``grid``."""
+    import mlx.core as mx
+
+    arrays = _cpml_arrays(grid, params)
+    return CPMLCoeffs2D(**{k: mx.array(v, dtype=mx.float32) for k, v in arrays.items()})
+
+
+def _cpml_arrays(grid: YeeGrid2D, params: CPMLParams | None = None) -> dict[str, np.ndarray]:
+    """Profiles before transfer to MLX, also used by the CPU radar reference."""
     p = params or CPMLParams()
     assert grid.dy is not None
     dt = grid.dt
@@ -111,17 +122,9 @@ def build_cpml_2d(grid: YeeGrid2D, params: CPMLParams | None = None) -> CPMLCoef
     b_hx, a_hx, inv_k_hx = _profile_1d(hx_coords, grid.nx, grid.npml_x, grid.dx, dt, p)
     b_hy, a_hy, inv_k_hy = _profile_1d(hy_coords, grid.ny, grid.npml_y, grid.dy, dt, p)
 
-    return CPMLCoeffs2D(
-        b_ex=mx.array(b_ex[:, None], dtype=mx.float32),
-        a_ex=mx.array(a_ex[:, None], dtype=mx.float32),
-        inv_k_ex=mx.array(inv_k_ex[:, None], dtype=mx.float32),
-        b_ey=mx.array(b_ey[None, :], dtype=mx.float32),
-        a_ey=mx.array(a_ey[None, :], dtype=mx.float32),
-        inv_k_ey=mx.array(inv_k_ey[None, :], dtype=mx.float32),
-        b_hx=mx.array(b_hx[:, None], dtype=mx.float32),
-        a_hx=mx.array(a_hx[:, None], dtype=mx.float32),
-        inv_k_hx=mx.array(inv_k_hx[:, None], dtype=mx.float32),
-        b_hy=mx.array(b_hy[None, :], dtype=mx.float32),
-        a_hy=mx.array(a_hy[None, :], dtype=mx.float32),
-        inv_k_hy=mx.array(inv_k_hy[None, :], dtype=mx.float32),
+    return dict(
+        b_ex=b_ex[:, None], a_ex=a_ex[:, None], inv_k_ex=inv_k_ex[:, None],
+        b_ey=b_ey[None, :], a_ey=a_ey[None, :], inv_k_ey=inv_k_ey[None, :],
+        b_hx=b_hx[:, None], a_hx=a_hx[:, None], inv_k_hx=inv_k_hx[:, None],
+        b_hy=b_hy[None, :], a_hy=a_hy[None, :], inv_k_hy=inv_k_hy[None, :],
     )
