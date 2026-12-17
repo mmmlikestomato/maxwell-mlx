@@ -8,6 +8,8 @@
 
 English | [中文文档](README_zh.md)
 
+**Try a home Wi-Fi experiment.** [Compare six router positions](examples/README.md#wifi) with a 2.4 and 5 GHz pulse simulation. See [measurements, CPU/Metal timings and model limits](docs/devlog/11_wifi_apartment.md).
+
 ---
 
 ## Why `maxwell-mlx`?
