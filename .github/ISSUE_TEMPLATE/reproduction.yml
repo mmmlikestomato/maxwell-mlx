@@ -1,0 +1,56 @@
+name: Reproduction or research feedback
+description: Share a successful run, discrepancy, blocked trial or real research use.
+title: "[Reproduction] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Review reports before posting. Remove personal paths, credentials,
+        unpublished layouts and sensitive data. A failed trial is useful. Affiliation is optional.
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: Outcome
+      options:
+        - Reproduced
+        - Different result
+        - Blocked
+        - Research use or usability feedback
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Version and environment
+      description: Paste reviewed output from python tools/verify.py cpu --report cpu.json or list commit, chip, RAM, OS, Python, MLX and actual backend. Use unknown if blocked.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you try?
+      description: Research question, example or minimal commands, input changes and seed.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and observed
+      description: Give the reference, value, units and tolerance where applicable. Include the first failure if blocked.
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Research outcome and suggested change
+      description: Optional. How did this affect a research decision? A public workflow or paper link is welcome. Identify whether this was an independent trial or a maintainer run.
+  - type: dropdown
+    id: consent
+    attributes:
+      label: May maintainers reference this report in a manuscript?
+      description: This choice does not make the issue private. Direct quotations or personal attribution require separate permission.
+      options:
+        - "No or undecided"
+        - "Yes, link this public issue and summarize the result"
+    validations:
+      required: true

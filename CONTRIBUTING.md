@@ -2,10 +2,11 @@
 
 Thank you for your interest in contributing to `maxwell-mlx`! We welcome bug reports, numerical verification checks, documentation improvements, and pull requests.
 
-## Reporting Issues & Asking Questions
+## Support and decisions
 
-- Open a GitHub Issue with a minimal reproducible script, your macOS / Python / MLX versions (`python -c "import maxwell_mlx; print(maxwell_mlx.device_summary())"`), and expected vs. observed numerical behavior.
-- For physics or gradient discrepancies, please include grid spacing, Courant number, boundary conditions, and precision (`float32` vs. `float64`).
+Use [GitHub Issues](https://github.com/mmmlikestomato/maxwell-mlx/issues/new/choose) for support, feature proposals and reproducible failures. See the [feedback format](docs/feedback.md) for successful trials and research use. Questions can also be opened as plain issues. Reports are public. Do not share confidential designs, credentials or sensitive personal data.
+
+The maintainer triages reports, reviews changes and decides releases. Support is best effort. For substantial proposals, discuss the need, alternatives and numerical acceptance criteria first. Fork the repository, use a topic branch and open a pull request against main. Include a focused regression test, documentation and any known limitations. The maintainer can help verify a backend you cannot access.
 
 ## Development Setup
 
@@ -19,22 +20,23 @@ pip install -e ".[dev]"
 
 ## Running the Verification Suite
 
-All pull requests should pass the full regression suite on **both** the explicit CPU backend and Apple Silicon Metal GPU:
+Run the CPU checks and repeat on Metal when available. Specify which checks were run, skipped or blocked. CI exercises the CPU path. Use a fresh report filename each time.
 
 ```bash
-# Explicit CPU backend (matches GitHub Actions macos-15 CI)
-python3 -c 'import mlx.core as mx, pytest; mx.set_default_device(mx.cpu); raise SystemExit(pytest.main(["-v"]))'
-
-# Apple Silicon Metal GPU backend
-python3 -c 'import mlx.core as mx, pytest; mx.set_default_device(mx.gpu); raise SystemExit(pytest.main(["-v"]))'
+python -I tools/verify.py cpu --report /tmp/maxwell-pr-cpu.json
+python -I tools/verify.py gpu --report /tmp/maxwell-pr-gpu.json
 ```
 
 ## Engineering & Scientific Standards
 
 1. **Numerical verification first**: Any solver or derivative change must include quantitative regression tests (e.g., analytical cavity modes, CPML reflection bounds, central finite-difference or double-precision reference checks).
 2. **Honest metric reporting**: Distinguish single-trial speedups from end-to-end wall times, synthetic demonstrations from full-wave loops, and active working-set memory from total retained buffers.
-3. **Lightweight dependencies**: Keep core runtime dependencies minimal (`mlx`, `numpy`, `scipy`) so the package remains fast to install and easy to run on 16 GB Apple Silicon laptops.
+3. **Lightweight dependencies**: Keep core runtime dependencies minimal (`mlx`, `numpy`, `scipy`, `matplotlib`) so the package remains fast to install and easy to run on 16 GB Apple Silicon laptops.
 
 ## Code of Conduct
 
 Be respectful, constructive, and scientifically rigorous in all discussions and reviews.
+
+## Maintainer records
+
+Record the result, reference, decision and follow-up using the [feedback format](docs/feedback.md). The [JOSS preparation checklist](docs/joss/README.md) tracks release checks, research evidence and outstanding author review.

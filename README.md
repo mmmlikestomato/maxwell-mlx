@@ -1,6 +1,6 @@
 # `maxwell-mlx`
 
-**Apple Silicon native differentiable electromagnetics & sub-millisecond inverse design.**
+**Differentiable 2D electromagnetics and photonic inverse design on Apple Silicon.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform: Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-MLX%20%2F%20Metal-black.svg)](https://github.com/ml-explore/mlx)
@@ -12,25 +12,27 @@ English | [中文文档](README_zh.md)
 
 ## Why `maxwell-mlx`?
 
-Open-source differentiable electromagnetic solvers today are overwhelmingly CUDA/JAX-first, leaving Apple Silicon (M1–M4) researchers and engineers with sluggish CPU fallbacks or broken GPU backends.
-
-`maxwell-mlx` is built natively around **Apple MLX + Metal unified memory** (heterogeneous `float32` Metal GPU stepping + `float64` Apple Accelerate CPU sparse/spectral linear algebra) and implements three 2026 frontier algorithmic breakthroughs so full-wave inverse design runs **locally in seconds to minutes on a 16 GB MacBook**:
+Use a Mac with Apple Silicon to simulate waves, optimize a two-dimensional layout or estimate the sensitivity of a resonance. MLX runs single-precision time stepping on Metal or CPU. NumPy and SciPy handle double-precision fitting and sparse solves on CPU.
 
 1. **Differentiable 2D FDTD (`fdtd`)** — Yee-grid TM/TE stepping with CPML and a reverse-reconstruction adjoint for TM (inspired by *arXiv:2609.30039*). With periodic checkpoints disabled, the adjoint saves the final box fields and four magnetic boundary strips per step. Reconstruction storage scales as $O(N_{\text{box}} + N_t P)$ for a box with $N_{\text{box}}$ cells and perimeter $P$ in grid units.
-2. **Sub-Millisecond PNGF Inverse Design (`pngf`)**: Exact 2D FDFD **Precomputed Numerical Green Functions** + Woodbury low-rank updates (inspired by *arXiv:2610.02821*), extended with **Nominal / Erosion / Dilation Min-Max fabrication-robust optimization**.
+2. **Frequency-domain design with low-rank updates (`pngf`)**: Exact 2D FDFD **Precomputed Numerical Green Functions** + Woodbury low-rank updates (inspired by *arXiv:2610.02821*), extended with **weighted worst-case and mean optimization across nominal, eroded and dilated masks**.
 3. **High-Q sensitivity estimation (`extrap`)** — Fit damped modes to a late-time trace and differentiate the extrapolated spectrum. The API reports rank, window decay and direct-only fallback.
 
 ---
 
 ## Quickstart (Apple Silicon macOS)
 
+Use Python 3.11 or later. **Install from the main branch until the next verified release.** The original v0.1.0 tag fails to build due to misplaced dependency metadata. See the [changelog](CHANGELOG.md).
+
+[Executable API guide](docs/api.md) · [Examples](examples/README.md) · [Research workflow](docs/research.md) · [Report a result or get help](CONTRIBUTING.md) · [Citation](CITATION.cff)
+
 ```bash
 git clone https://github.com/mmmlikestomato/maxwell-mlx.git
 cd maxwell-mlx
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e ".[dev]"
-pytest
+python -m pip install -e ".[dev]"
+python tools/verify.py cpu
 ```
 
 Check your Apple Silicon Metal GPU runtime:
@@ -71,13 +73,13 @@ print(maxwell_mlx.device_summary())
   <img src="docs/assets/phase2_memory_wall.png" width="43%" alt="Breaking the FDTD Adjoint Memory Wall on Apple M3" />
 </p>
 
-### Phase 3: Sub-Millisecond PNGF & ±50 nm Fabrication-Robust Min-Max Optimization (`arXiv:2610.02821`)
+### Phase 3: PNGF and a ±50 nm discrete etch study (`arXiv:2610.02821`)
 
 - **2,041× single-trial evaluation speedup on M3**: **0.0149 ms** per rank-8 Woodbury update vs **30.32 ms** full 2D FDFD (**0.86 s** one-time precompute, **39.1 MiB active / 78.3 MiB total** RAM with reset copy), matching independent full-wave FDFD to **$1.5 \times 10^{-14}$**.
-- **Flagship Showcase #2 (`examples/02_splitter_pngf_robust.py`)**: Standard PNGF DBS hits **97.0%** nominal in **0.34 s** but collapses to **15.5%** under -50 nm design-region over-etching; our **Robust Min-Max PNGF DBS** runs in **7.94 s** and lifts worst-case ±50 nm 4-connectivity etch transmission to **87.0% (+71.5 percentage points)**, exporting verified [SVG](docs/assets/phase3_splitter_robust.svg) & binary [GDSII v6.0](docs/assets/phase3_splitter_robust.gds).
+- **Flagship Showcase #2 (`examples/02_splitter_pngf_robust.py`)**: Standard PNGF DBS hits **97.0%** nominal in **0.34 s** but collapses to **15.5%** under -50 nm design-region over-etching; our **Robust PNGF DBS** runs in **7.94 s** and lifts worst-case ±50 nm 4-connectivity etch transmission to **87.0% (+71.5 percentage points)**. Nominal transmission falls from 97.02% to 90.32%. The example exports [SVG](docs/assets/phase3_splitter_robust.svg) & binary [GDSII v6.0](docs/assets/phase3_splitter_robust.gds).
 
 <p align="center">
-  <img src="docs/assets/phase3_pngf_splitter_robust.png" width="88%" alt="PNGF Standard vs Fabrication-Robust Min-Max 50:50 Power Splitter" />
+  <img src="docs/assets/phase3_pngf_splitter_robust.png" width="88%" alt="PNGF Standard vs Fabrication-robust 50:50 Power Splitter" />
 </p>
 
 ### Phase 4 — High-Q sensitivity and differentiable Matrix Pencil extrapolation
@@ -101,7 +103,7 @@ Check `used_extrapolation` and `fallback_reason` before using a completed spectr
 - [x] **Phase 0**: Repository scaffolding, lightweight M3 MLX environment, smoke tests & devlog baseline
 - [x] **Phase 1**: Core Apple MLX 2D TM/TE FDTD + CPML + analytical validation (**-102 dB** CPML, **904 Mcells/s** on M3)
 - [x] **Phase 2**: Reverse-Reconstruction Adjoint (**~90 MiB on the tested grid**, **98.6% hard-binary** broadband 90° bend in **30s**)
-- [x] **Phase 3**: Sub-millisecond PNGF (**2,041× single-trial speedup**, **$1.5\times 10^{-14}$** exactness) + **±50 nm Robust Min-Max 50:50 splitter** & **GDSII** export
+- [x] **Phase 3**: Sub-millisecond PNGF (**2,041× single-trial speedup**, **$1.5\times 10^{-14}$** relative error) + **±50 nm robust 50:50 splitter** & **GDSII** export
 - [x] **Phase 4** — MLX cavity sensitivity, implicit VJP and synthetic dual-pole optimization
 - [x] **Peer-Review Audit & Hardening**: Independent `float64`/`complex128` verification & contract fixes ([Devlog 05](docs/devlog/05_peer_review_fixes.md), [Devlog 06](docs/devlog/06_cpu_metal.md), [Devlog 07](docs/devlog/07_release_review.md), [Devlog 08](docs/devlog/08_phase4_hardening.md))
 - [x] **Phase 5** — [Local CPU and Metal tests and installed-package checks](docs/devlog/09_clean_install.md). The [CI workflow](.github/workflows/ci.yml) runs the CPU suite.

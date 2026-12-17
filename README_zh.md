@@ -1,6 +1,6 @@
 # `maxwell-mlx`
 
-**首个面向 Apple Silicon（MLX / Metal）原生构建的可微计算电磁学与亚毫秒级逆向设计开源框架。**
+**基于 Apple Silicon（MLX / Metal）的二维可微电磁仿真与光子器件逆向设计。**
 
 [English README](README.md) | 中文文档
 
@@ -8,21 +8,27 @@
 
 ## 项目亮点
 
-现有开源可微电磁仿真库几乎全部以 CUDA / JAX 为中心，在 Apple Silicon（M1–M4）上体验欠佳。`maxwell-mlx` 原生基于 **Apple MLX + Metal 统一内存** 构建（采用“Metal GPU `float32` 场步进 + M3 CPU Accelerate `float64` 稀疏/谱线性代数”异构协同），在一台 **16 GB 内存的 Apple M3 轻薄本** 上即可本地复现并拓展三项 2026 前沿电磁算法：
+在 Apple Silicon Mac 上模拟电磁波传播、优化二维器件或计算谐振灵敏度。MLX 可在 Metal 或 CPU 上执行单精度时域步进，NumPy 和 SciPy 在 CPU 上执行双精度谱拟合和稀疏求解。
 
 1. **可微 2D FDTD（`fdtd`）**。支持 Yee 网格 TM/TE 步进与 CPML，TM 模式提供反向场重建伴随法（参考 *arXiv:2609.30039*）。默认关闭周期检查点，保存框内末态场和每一步的四条边界磁场。若框内有 $N_{\text{box}}$ 个网格单元，周长为 $P$ 个网格间距，则重建数据占用为 $O(N_{\text{box}} + N_t P)$。
-2. **PNGF 亚毫秒级鲁棒逆向设计（`pngf`）**：2D FDFD **预计算数值格林函数** + Woodbury 低秩更新（对标 *arXiv:2610.02821*），拓展**名义 / 过刻 / 欠刻 Min-Max 制造公差联合优化**。
+2. **PNGF 低秩更新与鲁棒逆向设计（`pngf`）**：2D FDFD **预计算数值格林函数** + Woodbury 低秩更新（对标 *arXiv:2610.02821*），拓展**名义 / 过刻 / 欠刻 最差工况与均值加权优化**。
 3. **高 Q 灵敏度估计（`extrap`）**。用 Matrix Pencil 拟合衰减模态，对外推频谱求导，同时报告保留的极点数、窗口衰减量和回退原因。
 
 ---
 
 ## 快速开始（Apple Silicon macOS）
 
+使用 Python 3.11 或以上版本。旧标签 v0.1.0 的依赖配置有误，无法构建。请先从 main 分支安装，详见[更新日志](CHANGELOG.md)。
+
+[可执行 API 指南](docs/api.md) · [示例](examples/README.md) · [研究复现实验](docs/research.md) · [反馈和支持](CONTRIBUTING.md) · [引用](CITATION.cff)
+
 ```bash
+git clone https://github.com/mmmlikestomato/maxwell-mlx.git
+cd maxwell-mlx
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e ".[dev]"
-pytest
+python -m pip install -e ".[dev]"
+python tools/verify.py cpu
 ```
 
 ---
@@ -31,7 +37,7 @@ pytest
 
 - **Phase 1（2D FDTD + CPML）**：`mx.compile` 算子融合峰值达 **903.7 Mcells/s**（`256×256`，较 NumPy CPU **4.03×**；`1024×1024` 达 **681.9 Mcells/s / 3.28×**）；CPML 吸收反射低至 **-102.65 dB（TMz）/ -102.53 dB（TEz）**；PEC 腔体 $\text{TM}_{11}$ 误差 **0.124%**；离散 Yee 辛能量漂移 **$2.05 \times 10^{-7}$**。
 - **Phase 2（反向场重建伴随 + 自由拓扑逆向设计）**：`256×256` 网格从 100 步扩至 1600 步实测 MLX 峰值内存为 **88.2 → 93.0 MiB**（实测较全历史 AD `838.19 MiB` 省 **9.02×**）；梯度与独立双精度差分误差 **$3.1\times 10^{-7}\text{–}3.6\times 10^{-7}$**（支持框外与框内软源）；**30.0 秒**在 M3 上跑完 100 轮 1.50–1.60 μm 宽带 90° 硅光波导弯头优化，**硬二值化传输率 98.64%**（独立双精度求解器 12,600 步 201 波长复核 **98.41%–98.89%**，3× 细网格 **98.59%**）。
-- **Phase 3（PNGF 亚毫秒级引擎 + ±50 nm 公差鲁棒 Min-Max 优化 + GDSII）**：预计算仅 **0.86 秒**（工作集 **39.1 MiB** / 含重置快照 **78.3 MiB**），单次秩-8 试算 **0.0149 ms**，较全量 2D FDFD 单次求解提速 **2,041×**，复算精度 **$1.5 \times 10^{-14}$**；50:50 硅光功分器经 7.94 秒鲁棒 Min-Max 优化后，设计区内 ±50 nm 四邻域刻蚀最差传输率从 **15.5% 跃升至 87.0%（提高 71.5 个百分点）**，并直接导出零像素偏差的二进制 `.gds` 与 `.svg` 版图。
+- **Phase 3（PNGF 低秩更新 + ±50 nm 公差鲁棒加权优化 + GDSII）**：预计算仅 **0.86 秒**（工作集 **39.1 MiB** / 含重置快照 **78.3 MiB**），单次秩-8 试算 **0.0149 ms**，较全量 2D FDFD 单次求解提速 **2,041×**，复算精度 **$1.5 \times 10^{-14}$**；50:50 硅光功分器经 7.94 秒鲁棒加权优化后，设计区内 ±50 nm 四邻域刻蚀最差传输率从 **15.5% 跃升至 87.0%（提高 71.5 个百分点）**，并直接导出零像素偏差的二进制 `.gds` 与 `.svg` 版图。
 
 ### Phase 4 · 高 Q 灵敏度与可微频谱外推
 

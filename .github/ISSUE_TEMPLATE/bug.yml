@@ -1,0 +1,33 @@
+name: Bug or installation problem
+description: Report a failure in installation, simulation, differentiation or layout export.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: Remove tokens, local paths and confidential designs before posting.
+  - type: input
+    id: setup
+    attributes:
+      label: Revision, Mac chip, macOS, Python, MLX and backend
+      description: Include the install command if setup failed. Use unknown for unavailable fields.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproducer
+      description: Commands, grid, boundary conditions, material, time step, source convention and random seed as applicable.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected behavior, actual behavior and first error
+      description: Include units, tolerance and the source of the reference value for a numerical discrepancy.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Additional evidence
+      description: For extrapolation include the window, pole count, decay, fallback and whether the reference was a local derivative or a physical solution.
