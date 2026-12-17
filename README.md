@@ -14,6 +14,14 @@ English | [中文文档](README_zh.md)
 
 [Open the offline demo file](docs/wifi-demo.html), choose **Download raw file**, then open it in a browser. Switch bands, move the router or replay the pulse. The demo uses precomputed fields and has Chinese labels. The maps show relative field strength, not network speed.
 
+## Two radar experiments
+
+**05 · How far away is the reflector?** [Download the offline radar lab](docs/radar-demo.html) with **Download raw file** and open it in a browser. The 20 scenes have Chinese controls. Choose **双目标** and a 0.48 m gap. Switching from a short pulse to a long one merges two echo peaks into one. [Measurements](docs/devlog/12_radar_echo.md) · [Run the experiment](examples/README.md#radar)
+
+**06 · Which direction did the echo come from?** A 16-element array scans 19 directions from −36° to +36°. The NumPy and MLX Metal simulations locate all three cylinders in the same range and angle bins. The targets lie on the scan angles. [See the figure](docs/assets/phased_array_radar.png) · [Results and limits](docs/devlog/13_phased_array_radar.md) · [Run the scan](examples/README.md#phased-array)
+
+![The array steers from −36° to +36° as three peaks appear in the range–bearing map.](docs/assets/phased_array_radar_scan.gif)
+
 ---
 
 ## Why `maxwell-mlx`?

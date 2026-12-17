@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>雷达是怎么发现物体的？ · Maxwell MLX</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#112f36;--muted:#526a70;--accent:#006e66;--paper:#f4f6f3;--line:#d7e1dc;--orange:#c34822}
+body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1160px,94%);margin:0 auto;padding:24px 0 42px}
+header,.row,.top,.transport,.legend,nav,.brand,.split{display:flex;align-items:center}
+header,.row,.top,.split{justify-content:space-between}
+.brand,.kicker,small,.mono{font:600 12px/1.55 ui-monospace,"SF Mono",monospace;letter-spacing:.08em}
+.brand{gap:9px}.brand svg{color:var(--accent)}
+.kicker{color:var(--accent)}header{color:var(--muted)}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(28px,3.3vw,42px);line-height:1.26;letter-spacing:-.03em;margin:19px 0 7px;font-weight:720}
+.subtitle{color:var(--muted);font-size:16px}
+nav{margin:24px 0 16px;gap:6px;border-bottom:1px solid var(--line)}
+button,input,summary{cursor:pointer;accent-color:var(--accent)}
+button{border:none;background:none;color:inherit;font:inherit;transition:background .15s}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #269389;outline-offset:3px}
+nav button{padding:10px 24px 12px;font-weight:550;position:relative;color:var(--muted)}
+nav button[aria-pressed=true]{color:var(--accent);font-weight:700}
+nav button[aria-pressed=true]:after{content:"";position:absolute;bottom:-1px;left:0;right:0;height:3px;background:var(--accent)}
+nav small{margin-right:10px;font-weight:500}
+.layout{display:grid;grid-template-columns:minmax(0,1.98fr) minmax(310px,1fr);gap:18px;align-items:start}
+.stage{background:#0b2531;color:#e4f2f4;border-radius:20px;overflow:hidden}
+.top{padding:16px 21px 0;gap:8px;flex-wrap:wrap}
+h2{font-size:16px;line-height:1.6;font-weight:650}
+.legend{gap:15px;font-size:12px;flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.field{position:relative;margin:0 6px}
+canvas{display:block;width:100%;min-width:0}
+#map{aspect-ratio:16/7}
+.transport{padding:13px 20px;gap:15px;background:#102f3c}
+#play{background:#a1f2d8;color:#0d3134;font-size:14px;font-weight:650;padding:9px 16px;border-radius:25px;white-space:nowrap;display:flex;align-items:center;gap:6px;min-width:94px;justify-content:center}
+#play:hover{background:#c9ffee}
+input[type=range]{margin:0;min-width:0;width:100%;height:28px}
+#time{accent-color:#a1f2d8;flex:1}
+#clock{font:500 14px ui-monospace,monospace;white-space:nowrap;min-width:73px;text-align:right}
+.panel,.scope,details{background:#fff;border:1px solid var(--line);border-radius:20px}
+.scope{margin-top:16px;padding:17px 20px 10px}
+.scope .row{gap:6px;flex-wrap:wrap}
+.scope .legend{color:var(--muted);gap:12px}
+#trace{height:172px;cursor:crosshair;touch-action:pan-y}
+.sample{width:16px;height:0;border-top:2px solid currentColor}
+.panel{padding:23px}
+.panel h2{font-size:22px;letter-spacing:-.02em;margin:3px 0 9px}
+.panel p,details p{color:var(--muted)}
+fieldset{padding:0;margin:20px 0;border:none;min-width:0}
+legend,.label{font-weight:600;font-size:14px;margin-bottom:8px;padding:0}
+.choices{display:flex;background:#f0f4f1;border-radius:12px;padding:4px;gap:3px}
+.choices button{flex:1;padding:8px 1px;border-radius:9px;font-size:14px;white-space:nowrap}
+.choices button[aria-pressed=true]{background:var(--accent);color:white;font-weight:600}
+.choices button:hover:not([aria-pressed=true]),nav button:hover{background:#e5efea}
+.ends{font-size:12px;color:var(--muted);margin-top:-3px}
+output{color:var(--accent);font-size:18px}
+.result{border-top:1px solid var(--line);padding-top:17px;margin-top:18px}
+.readout{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:4px 0 10px}
+.readout b{font:600 38px/1.25 -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:-.035em;color:var(--accent)}
+.readout span{font-size:16px}
+.formula{padding:13px 14px;background:#edf6f1;border-radius:12px;margin:12px 0 18px;font-size:14px;line-height:1.9}
+.formula strong{display:block;font-size:15px}
+.panel h3{margin:14px 0 5px;font-size:15px}
+#tip{font-size:14px}
+#compare{margin:16px 0}
+.bar{margin-top:10px;font-size:13px}
+.bar span{display:block;margin-top:4px;border-radius:4px;height:6px;background:#dfe9e5}
+.bar i{display:block;border-radius:4px;height:100%;background:#83a8aa}
+.bar.active i{background:var(--accent)}
+.bar.active{font-weight:650;color:var(--accent)}
+details{margin-top:16px;padding:14px 21px;font-size:14px}
+summary{font-weight:600}details p{margin:10px 0}
+footer{color:var(--muted);font-size:12px;margin-top:14px}
+[hidden]{display:none!important}
+@media(max-width:850px){
+.layout{display:contents}main{display:flex;flex-direction:column}
+.left{display:contents}.stage{order:1}.scope{order:2}.panel{order:3;margin-top:14px}details,footer{order:4}
+nav button{flex:1;padding:10px 0}nav small{margin-right:5px}
+}
+@media(max-width:540px){
+main{padding-top:14px;width:94%}header .mono,nav small{display:none}
+.subtitle{font-size:14px}nav{margin:15px 0 12px;gap:0}nav button{font-size:14px}
+.top{padding:12px 14px 0}.legend{gap:8px;font-size:11px}
+.transport{padding:9px 12px;gap:9px}#play{padding:8px 12px;min-width:80px}
+#clock{font-size:12px;min-width:60px}.scope{padding:12px 12px 5px;margin-top:12px}
+.panel{padding:17px}#trace{height:146px}.panel h2{font-size:20px}
+h1{font-size:clamp(22px,6.6vw,32px)}.readout b{font-size:33px}
+}
+</style>
+<main>
+<header>
+<div class="brand"><svg width="35" height="22" viewBox="0 0 36 22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M1 11h6l4-7 5 15 5-17 5 13 3-4h6"/></svg>MAXWELL MLX</div>
+<span class="mono">二维电磁仿真　/　实验 05</span>
+</header>
+<h1>雷达是怎么发现物体的？</h1>
+<p class="subtitle">发出一个电磁脉冲，接收物体反射回来的信号。回波何时到、强不强、有几个峰，都能告诉我们一些线索。</p>
+<nav aria-label="选择实验">
+<button data-lab="0"><small>01</small>回波测距</button>
+<button data-lab="1"><small>02</small>材质对比</button>
+<button data-lab="2"><small>03</small>形状与朝向</button>
+<button data-lab="3"><small>04</small>双目标</button>
+</nav>
+<div class="layout">
+<div class="left">
+<section class="stage">
+<div class="top"><h2>电场传播</h2><div class="legend"><span><i class="dot" style="background:#5de9ed"></i>正电场</span><span><i class="dot" style="background:#ff9267"></i>负电场</span><span>俯视图</span></div></div>
+<div class="field"><canvas id="map" role="img" aria-label="电磁脉冲从左侧雷达发出，遇到目标后发生散射"></canvas></div>
+<div class="transport"><button id="play">▶ 发射</button><input id="time" type="range" min="0" value="0" step="1" aria-label="逐帧查看传播"><span id="clock"></span></div>
+</section>
+<section class="scope">
+<div class="row"><h2>天线收到的回波</h2><div class="legend"><span><i class="sample" style="color:#77a3b0"></i>电场</span><span><i class="sample" style="color:#cd532e"></i>包络</span><span id="refKey"><i class="sample" style="border-top:2px dashed #647d82"></i><b id="refName"></b></span></div></div>
+<canvas id="trace" role="img" aria-label="接收电场和包络随时间变化，圆点标出检测到的峰值"></canvas>
+</section>
+</div>
+<aside class="panel">
+<div class="kicker" id="step"></div><h2 id="question"></h2>
+<p id="intro"></p>
+<div id="controls"></div>
+<div class="result" aria-live="polite">
+<div id="metric"></div><div class="readout"><b id="number"></b><span id="unit"></span></div>
+<div id="detail"></div><div id="compare"></div>
+<h3 id="reason"></h3><p id="tip"></p>
+</div>
+</aside>
+</div>
+<details><summary>这些波形是怎么得到的？</summary>
+<p>这里用 maxwell-mlx 的二维 TMz 时域有限差分法，在 2 厘米网格上计算约 600 MHz 的高斯调制脉冲。天线在同一点发射和接收。上图显示总电场 E<sub>z</sub> 的正负，用固定的非线性色阶显示弱信号。滑动时间轴可以逐帧查看，时间零点取发射脉冲的包络中心，负时间对应脉冲的前沿。点击回波曲线可以跳到对应时刻。</p>
+<p>下图把有目标和空场的接收信号相减，去掉直接发射的部分，显示发射中心之后 40 纳秒的记录。橙线是希尔伯特变换得到的包络，幅值用统一的相对单位表示。圆点标出往返路程 2 至 11.6 米内、突出度至少为区间最大包络 35% 的峰，峰间距至少约 0.83 纳秒。峰数受脉冲宽度、干涉和检测规则影响，不能直接当作物体数。</p>
+<p>金属用高电导率近似，木材用相对介电常数 2.5、归一化电导率 0.45 的均匀介质近似。材质、厚度、入射角和含水率都会改变结果。图中的距离来自理想二维场景，没有加入天线方向图、接收机噪声或地面杂波。各组数据均预先计算，切换选项会加载对应的仿真记录。</p>
+</details>
+<footer class="split"><span>Maxwell MLX　/　脉冲雷达实验</span><span id="backend"></span></footer>
+</main>
+<script id="data" type="application/json">__RADAR_DATA__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const D=JSON.parse($("data").textContent), C=D.cases;
+const state={lab:0,ri:4,mat:"wood",shape:"round",gap:2,width:"short"};
+const labels={r4:"正对平板",wood:"木板",round:"圆柱",tilt:"斜板"};
+const titles=["回波用了多长时间？","同一块板，换种材料","回波去了哪个方向？","两个目标，几个回波峰？"];
+const intros=["移动金属板，观察橙色峰值沿时间轴移动。","两块板都在 4 米处，厚度同为 16 厘米。比较它们最强的回波。","三种金属目标的横向尺寸都是 1.2 米。切换形状或旋转平板，看有多少波返回天线。","两个金属圆柱分居轴线两侧。保持距离差不变，切换脉冲长短，看看还能否分开。"];
+let key,rec,ref,frame=0,last=0,raf=0,playing=false,start=0,bitmap=null,token=0;
+const timeAt=i=>rec.t0+i*D.dt;
+const peak=caseData=>Math.max(...caseData.peaks.map(i=>caseData.env[i]));
+const sec=t=>t.toFixed(2)+" ns";
+const canvas=document.createElement("canvas");
+canvas.width=160;canvas.height=70;
+const ctx=canvas.getContext("2d",{willReadFrequently:true});
+const palette=Array.from({length:256},(_,i)=>{
+ const a=Math.abs(i-128)/124, color=i>128?[90,238,240]:[255,139,92];
+ return [11,37,49].map((v,k)=>Math.round(v+(color[k]-v)*a));
+});
+function fit(el){
+ const {width:w,height:h}=el.getBoundingClientRect(),s=Math.min(3,window.devicePixelRatio||1);
+ if(el.width!==Math.round(w*s)||el.height!==Math.round(h*s)){
+  el.width=Math.round(w*s);el.height=Math.round(h*s);
+ }
+ const g=el.getContext("2d");g.setTransform(s,0,0,s,0,0);g.clearRect(0,0,w,h);
+ return [g,w,h];
+}
+function line(g,x,y,x2,y2,c,weight=1){
+ g.beginPath();g.strokeStyle=c;g.lineWidth=weight;g.moveTo(x,y);g.lineTo(x2,y2);g.stroke();
+}
+function text(g,s,x,y,color,align="center",size=12){
+ g.fillStyle=color;g.textAlign=align;g.font="500 "+size+"px -apple-system, sans-serif";g.fillText(s,x,y);
+}
+function dot(g,x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill()}
+function drawMap(){
+ const [g,w,h]=fit($("map")),small=w<490,scale=w/6.4,x0=15.5*w/160,y0=34.5*h/70;
+ if(bitmap){
+  ctx.drawImage(bitmap,(frame%10)*160,Math.floor(frame/10)*70,160,70,0,0,160,70);
+  const a=ctx.getImageData(0,0,160,70);
+  for(let i=0;i<a.data.length;i+=4){
+   const col=palette[a.data[i]];a.data[i]=col[0];a.data[i+1]=col[1];a.data[i+2]=col[2];
+  }
+  ctx.putImageData(a,0,0);g.drawImage(canvas,0,0,w,h);
+ }
+ for(let i=0;i<=10;i++)line(g,x0+i*scale/2,10,x0+i*scale/2,h-27,"#b7e5ec19");
+ for(let i=-2;i<=2;i++)line(g,6,y0+i*scale/2,w-5,y0+i*scale/2,"#b7e5ec18");
+ const wood=key==="wood",ds=scale*D.dx;
+ g.fillStyle=wood?"#dfb178":"#c7dce2";
+ for(const [x,y] of rec.mask)g.fillRect(x0+(x-.5)*ds,y0-(y+.5)*ds,ds+.4,ds+.4);
+ const d=rec.target.distance||4,p=x0+d*scale;
+ const a=state.lab===3?"双目标":state.lab===1?(wood?"木板":"金属板"):state.lab===2?labels[key]:"金属板";
+ const mid=state.lab===3?p+D.gaps[state.gap]*scale/2:p+(key==="round"?.6:.08)*scale;
+ const fs=small?11:13;
+ text(g,a,mid,small?16:24,"#f1f8f7","center",fs);
+ g.strokeStyle="#a5f8dc";g.lineWidth=1.6;
+ for(let i=1;i<=3;i++){g.beginPath();g.arc(x0,y0,(small?5:7)*i,-.79,.79);g.stroke()}
+ dot(g,x0,y0,4,"#a5f8dc");text(g,"雷达",x0,y0+(small?24:34),"#d5fff3","center",fs);
+ const by=h-22;
+ line(g,x0,by,x0+5.3*scale,by,"#bedce065");
+ for(let i=0;i<=5;i++){
+  const x=x0+i*scale;line(g,x,by,x,by+4,"#bfd9de");
+  text(g,i+(i===5?" m":""),x,by+17,"#b3cbd2","center",11);
+ }
+ if(state.lab!==3){
+  const y=small?27:44;
+  line(g,x0,y,p,y,"#bcdfdb99");for(const x of [x0,p])line(g,x,y-4,x,y+4,"#bcdfdb");
+  const cx=(x0+p)/2;g.fillStyle="#0b2531";g.fillRect(cx-24,y-10,48,20);
+  text(g,d.toFixed(1)+" m",cx,y+4,"#d4f8e9","center",fs);
+ }
+}
+
+function drawTrace(){
+ const [g,w,h]=fit($("trace")),bottom=h-33,top=23,x0=31,sw=w-x0-13;
+ const max=[180,120,120,55][state.lab],base=top+(bottom-top)/2;
+ const x=t=>x0+t*sw/40,y=v=>base-v*(base-top)/max;
+ for(const v of [-max,0,max]){
+  line(g,x0,y(v),w-10,y(v),v?"#e2eae7":"#b9cccb");
+  text(g,String(v),x0-6,y(v)+4,"#60757b","right",11);
+ }
+ for(let t=0;t<=40;t+=w<440?10:5){
+  line(g,x(t),top,x(t),bottom,"#dfe9e8");
+  text(g,t,x(t),bottom+14,"#526a70","center",11);
+ }
+ text(g,"往返时间（纳秒）",x(20),h-2,"#526a70","center",11);
+ function series(data,prop,color,weight,dash=[]){
+  g.beginPath();g.strokeStyle=color;g.lineWidth=weight;g.setLineDash(dash);
+  data[prop].forEach((v,i)=>{
+   const t=data.t0+i*D.dt;if(t>=0&&t<=40)g.lineTo(x(t),y(v));
+  });
+  g.stroke();g.setLineDash([]);
+ }
+ if(ref)series(ref,"env","#728b90",1.4,[4,3]);
+ series(rec,"signal","#6895a7",1.25);
+ series(rec,"env","#cc5228",2.3);
+ const now=timeAt(frame*D.stride);
+ if(now>=0&&now<=40)line(g,x(now),top,x(now),bottom,"#006e66aa",1.5);
+ const pts=rec.peaks.map(i=>[x(timeAt(i)),y(rec.env[i]),timeAt(i)]);
+ pts.forEach(([px,py,t],i)=>{
+  dot(g,px,py,4,"#c64a21");
+  const anchor=pts.length===2?(i?"left":"right"):"center";
+  text(g,t.toFixed(2)+" ns",px+(pts.length===2?(i?5:-5):0),py-9,"#a53812",anchor,11);
+ });
+}
+function display(){
+ $("time").value=frame;
+ $("clock").textContent=sec(timeAt(frame*D.stride));
+ drawMap();drawTrace();
+}
+function pause(){
+ cancelAnimationFrame(raf);playing=false;$("play").textContent=frame===last?"↻ 重播":frame===0?"▶ 发射":"▶ 继续";
+}
+function loop(t){
+ if(!playing)return;
+ const i=Math.max(0,Math.min(last,Math.floor((t-start)/54)));
+ if(i!==frame){frame=i;display()}
+ if(i>=last){pause();return}
+ raf=requestAnimationFrame(loop);
+}
+function play(){
+ if(!bitmap)return;
+ if(frame>=last)frame=0;
+ start=performance.now()-54*frame;
+ playing=true;$("play").textContent="Ⅱ 暂停";raf=requestAnimationFrame(loop);
+}
+function showCase(auto){
+ const s=state;
+ pause();bitmap=null;
+ key=["r"+D.ranges[s.ri],s.mat==="wood"?"wood":"r4",s.shape,s.width+D.gaps[s.gap]][s.lab];
+ rec=C[key];
+ ref=[null,key==="wood"?C.r4:C.wood,key==="r4"?C.round:C.r4,C[(s.width==="short"?"long":"short")+D.gaps[s.gap]]][s.lab];
+ $("refKey").hidden=!ref;
+ $("refName").textContent=["",key==="wood"?"金属板":"木板",key==="r4"?"圆柱":"正对平板",s.width==="short"?"长脉冲":"短脉冲"][s.lab];
+ last=Math.min(Math.floor((rec.env.length-1)/D.stride),Math.floor((40-rec.t0)/(D.dt*D.stride)));
+ $("time").max=last;
+ frame=auto?0:Math.round((timeAt(rec.peaks[0])*.69-rec.t0)/(D.dt*D.stride));
+ const img=new Image(),current=++token;
+ $("play").disabled=true;
+ img.onload=()=>{
+  if(current!==token)return;
+  bitmap=img;$("play").disabled=false;display();
+  if(auto)play();else $("play").textContent="▶ 发射";
+ };
+ img.onerror=()=>{if(current===token)$("clock").textContent="场图加载失败"};
+ img.src="data:image/png;base64,"+rec.image;
+ updateReadout();display();
+}
+function updateReadout(){
+ const s=state, times=rec.peaks.map(timeAt),t=times[0],r=t*D.c/2;
+ const pct=k=>100*peak(C[k])/peak(C.r4);
+ let metric,number,unit="",detail,why,tip,bars=[];
+ if(s.lab===0){
+  metric="由回波测得的距离";number=r.toFixed(2);unit="米";
+  detail="<strong>往返时间　"+sec(t)+"</strong>0.2998 米/纳秒 × "+t.toFixed(2)+" 纳秒 ÷ 2<br>≈ "+r.toFixed(2)+" 米";
+  why="为什么要除以 2？";
+  tip="电磁波先从雷达走到金属板，再返回雷达。光速乘以时间得到的是来回总路程。这里板面设在 "+D.ranges[s.ri].toFixed(2)+" 米，有限网格和峰值取时带来了约 "+Math.round(Math.abs(r-D.ranges[s.ri])*100)+" 厘米的差异。";
+ }else if(s.lab===1){
+  metric="回波峰值幅度 · 以金属板为基准";number=pct(key).toFixed(1);unit="%";
+  detail=key==="wood"?"木板前后表面都能反射，一块板也可能产生两个峰。":"金属板前表面反射很强，穿到板后方的能量很少。";
+  why="为什么木板回波更弱？";
+  tip="金属中的自由电子在电场作用下移动，形成很强的反射。电磁波能进入木板，一部分能量穿过或被吸收。这里的比值只适用于这组参数。";
+  bars=["r4","wood"];
+ }else if(s.lab===2){
+  metric="回波峰值幅度 · 以正对平板为基准";number=pct(key).toFixed(1);unit="%";
+  detail={r4:"平板正对雷达，板面各处的回波在天线附近较强地叠加。",round:"圆柱表面朝向各不相同，散射波向多个方向传播。",tilt:"板面中心仍在 4 米处。平板转过 35° 后，靠近雷达的边缘会更早产生回波。"}[key];
+  why="同样是金属，为何强弱不同？";
+  tip="天线只能接收到散射回来的那一部分。斜板把大部分反射波引向别处，接收信号会减弱。";
+  bars=["r4","round","tilt"];
+ }else{
+  metric="两个圆柱的回波";number=times.length+" 个主峰";unit=times.length===2?"可分辨":"未分开";
+  detail="<strong>目标距离　3.00 米、"+(3+D.gaps[s.gap]).toFixed(2)+" 米</strong>检测到的峰位　"+times.map(v=>sec(v)).join("、");
+  why="脉冲越短，越容易分开";
+  tip="两次回波的理论时间差约为 "+(2*D.gaps[s.gap]/D.c).toFixed(2)+" 纳秒。脉冲较长时，两个波包容易重叠。试试距离差 48 厘米，比较短、长脉冲的峰数。";
+ }
+ $("metric").textContent=metric;$("number").textContent=number;$("unit").textContent=unit;
+ $("detail").className="formula";$("detail").innerHTML=detail;
+ $("reason").textContent=why;$("tip").textContent=tip;
+ $("compare").innerHTML=bars.map(k=>'<div class="bar '+(k===key?"active":"")+'"><div class="row">'+(s.lab===1&&k==="r4"?"金属板":labels[k])+'<b>'+pct(k).toFixed(1)+'%</b></div><span><i style="width:'+pct(k)+'%"></i></span></div>').join("");
+ $("trace").setAttribute("aria-label",metric+"，"+number+unit+"。峰值时刻 "+times.map(sec).join("、"));
+}
+function choices(name,caption,items){
+ return '<fieldset><legend>'+caption+'</legend><div class="choices">'+items.map(([id,label])=>'<button data-prop="'+name+'" value="'+id+'">'+label+'</button>').join("")+'</div></fieldset>';
+}
+function slider(prop,name,values){
+ return '<fieldset><label class="row label" for="slider">'+name+'<output id="val"></output></label><input id="slider" type="range" min="0" max="'+(values.length-1)+'" step="1" value="'+state[prop]+'" data-prop="'+prop+'"><div class="row ends"><span>'+values[0]+' 米</span><span>'+values.at(-1)+' 米</span></div></fieldset>';
+}
+function sync(){
+ const s=state;
+ document.querySelectorAll("button[data-prop]").forEach(b=>b.setAttribute("aria-pressed",s[b.dataset.prop]===b.value));
+ if($("val")){
+  const value=s.lab===0?D.ranges[s.ri]:D.gaps[s.gap];
+  $("val").textContent=value.toFixed(2)+" 米";$("slider").setAttribute("aria-valuetext",$("val").textContent);
+ }
+}
+function selectLab(lab,auto){
+ state.lab=lab;
+ document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-pressed",Number(b.dataset.lab)===lab));
+ $("step").textContent="实验 0"+(lab+1)+" / 04";$("question").textContent=titles[lab];$("intro").textContent=intros[lab];
+ $("controls").innerHTML=[
+  slider("ri","板面距离",D.ranges),
+  choices("mat","板材",[["metal","金属板"],["wood","木板"]]),
+  choices("shape","金属目标",[["r4","正对平板"],["round","圆柱"],["tilt","斜板 35°"]]),
+  slider("gap","径向距离差",D.gaps)+choices("width","脉冲宽度（包络标准差）",[["short","短 · 0.8 ns"],["long","长 · 2.0 ns"]])
+ ][lab];
+ sync();showCase(auto);
+}
+const motion=()=>!matchMedia("(prefers-reduced-motion: reduce)").matches;
+document.querySelector("nav").onclick=e=>{
+ const b=e.target.closest("button");if(b)selectLab(+b.dataset.lab,motion());
+};
+$("controls").onclick=e=>{
+ const b=e.target.closest("button");if(!b)return;
+ state[b.dataset.prop]=b.value;sync();showCase(motion());
+};
+$("controls").oninput=e=>{
+ const el=e.target;state[el.dataset.prop]=+el.value;sync();showCase(false);
+};
+$("time").oninput=e=>{frame=+e.target.value;pause();display()};
+$("trace").onclick=e=>{
+ const box=e.currentTarget.getBoundingClientRect();
+ frame=Math.max(0,Math.min(last,Math.round((40*(e.clientX-box.left-31)/(box.width-44)-rec.t0)/(D.dt*D.stride))));
+ pause();display();
+};
+$("play").onclick=()=>{
+ if(playing){pause();return}
+ if($("play").textContent.includes("发射"))frame=0;
+ play();
+};
+$("backend").textContent="TMz · "+({numpy:"NumPy",mlx:"MLX",cpu:"MLX CPU"}[D.backend]);
+selectLab(0,false);
+new ResizeObserver(display).observe($("map"));
+</script>
+</html>

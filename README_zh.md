@@ -10,6 +10,14 @@
 
 打开[交互演示文件](docs/wifi-demo.html)，点击 **Download raw file**，再用浏览器打开下载的文件。无需安装 Python，就能切换频段、比较摆位或回放电波传播。图中显示仿真的相对场强，无法据此预测网速。
 
+## 两个雷达实验
+
+**05 · 回波能告诉我们目标有多远吗？** 打开[离线实验](docs/radar-demo.html)，点击 **Download raw file**，再用浏览器打开下载的文件。20 个场景可比较距离、材质和形状的影响。选择「双目标」，把距离差设为 48 厘米，从短脉冲切到长脉冲，观察两个回波峰如何合成一个。[实验结果](docs/devlog/12_radar_echo.md) · [复现步骤](examples/README.md#radar)
+
+**06 · 回波来自哪个方向？** 16 阵元相控阵从 −36° 扫到 +36°，共扫描 19 个方向。三个圆柱都位于扫描角上，NumPy 和 MLX Metal 检测到的距离和方位一致。[静态成像图](docs/assets/phased_array_radar.png) · [结果与局限](docs/devlog/13_phased_array_radar.md) · [复现步骤](examples/README.md#phased-array)
+
+![相控阵逐角扫描，距离–方位图上依次出现三个回波峰](docs/assets/phased_array_radar_scan.gif)
+
 ---
 
 ## 项目亮点
