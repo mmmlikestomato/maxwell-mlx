@@ -1,0 +1,110 @@
+{
+  "base": "6275699",
+  "package": "0.1.1",
+  "status": "unreleased",
+  "sha256": {
+    "maxwell_mlx-0.1.1-py3-none-any.whl": "d9222451f04f99cf7fc62f688c994eb1fe036ca4f7d5c1c6ff190dc6fa253fdd",
+    "maxwell_mlx-0.1.1.tar.gz": "4695c56605c2466983ad2fe77f28c4d160d4e12582e83f38c1bd978cccc59669"
+  },
+  "verification": [
+    {
+      "checkout": null,
+      "package": "0.1.1",
+      "environment": {
+        "platform": "macOS-27.2-arm64-arm-64bit-Mach-O",
+        "machine": "arm64",
+        "python": "3.13.2",
+        "mlx_version": "0.32.5",
+        "default_device": "Device(cpu, 0)",
+        "metal_available": true,
+        "metal_device_name": "Apple M3",
+        "max_recommended_working_set_gb": null,
+        "memory_gb": null
+      },
+      "backend": "cpu",
+      "exit_code": 0,
+      "dependencies": {
+        "numpy": "2.5.5",
+        "scipy": "1.18.1",
+        "pytest": "9.2.0",
+        "matplotlib": "3.11.2"
+      },
+      "seconds": 22.21,
+      "tests": {
+        "passed": 47,
+        "failed": 0,
+        "error": 0,
+        "skipped": 0,
+        "xfailed": 0,
+        "xpassed": 0
+      }
+    },
+    {
+      "checkout": null,
+      "package": "0.1.1",
+      "environment": {
+        "platform": "macOS-27.2-arm64-arm-64bit-Mach-O",
+        "machine": "arm64",
+        "python": "3.13.2",
+        "mlx_version": "0.32.5",
+        "default_device": "Device(gpu, 0)",
+        "metal_available": true,
+        "metal_device_name": "Apple M3",
+        "max_recommended_working_set_gb": 11.84,
+        "memory_gb": 16.0
+      },
+      "backend": "gpu",
+      "exit_code": 0,
+      "dependencies": {
+        "numpy": "2.5.5",
+        "scipy": "1.18.1",
+        "pytest": "9.2.0",
+        "matplotlib": "3.11.2"
+      },
+      "seconds": 9.25,
+      "tests": {
+        "passed": 47,
+        "failed": 0,
+        "error": 0,
+        "skipped": 0,
+        "xfailed": 0,
+        "xpassed": 0
+      }
+    }
+  ],
+  "cavity": [
+    {
+      "steps": 2459,
+      "relative_l2": 6.447482181811355e-06,
+      "max_relative": 9.272510258202768e-06,
+      "worst_cell": [
+        15,
+        16
+      ]
+    },
+    {
+      "steps": 4099,
+      "relative_l2": 2.107820226093088e-06,
+      "max_relative": 3.2305398459329164e-06,
+      "worst_cell": [
+        18,
+        14
+      ]
+    }
+  ],
+  "example_replay": {
+    "frames": {
+      "phase1_wave_scattering.gif": 42,
+      "phase1_wave_scattering_final.png": 1,
+      "phase2_waveguide_bend_opt.gif": 22,
+      "phase2_waveguide_bend_summary.png": 1,
+      "phase3_pngf_splitter_robust.png": 1,
+      "phase4_highq_sensitivity.png": 1
+    },
+    "bend_pct": 98.64,
+    "splitter_worst_pct": 87.04,
+    "splitter_vs_full": 1.214e-14,
+    "highq_matches_archive": true,
+    "note": "Pre-SPDX wheel. All package Python sources match the final wheel byte for byte."
+  }
+}
