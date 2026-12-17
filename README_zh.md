@@ -6,6 +6,10 @@
 
 **从 Wi-Fi 实验开始。** [比较六个路由器位置](examples/README.md#wifi)，观察关门后的变化，查看[覆盖热力图](docs/assets/wifi_apartment.png)和[实测性能与模型限制](docs/devlog/11_wifi_apartment.md)。
 
+![路由器从客厅角落移到两扇卧室门之间，再关上左卧室的门，观察信号分布变化](docs/assets/wifi_overview.gif)
+
+打开[交互演示文件](docs/wifi-demo.html)，点击 **Download raw file**，再用浏览器打开下载的文件。无需安装 Python，就能切换频段、比较摆位或回放电波传播。图中显示仿真的相对场强，无法据此预测网速。
+
 ---
 
 ## 项目亮点

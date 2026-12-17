@@ -48,3 +48,9 @@ The ratio of median times is **4.00×** on this workload. Across all three pairs
 - The animation shows 73 subsampled snapshots of the broadband pulse, with 4 × 4 block maxima of absolute electric field and a fixed log brightness scale. The coverage plots show the separate spectral measurements. Neither depicts measured network traffic.
 
 Run `python -I examples/04_wifi_apartment.py --audit --out /tmp/wifi-audit` from the checkout with the development extra installed. The output path must be new. The report, charts, fields, timing trials and refinement results stay in that directory. The repository retains the comparison figure and numerical summary. All results are internal benchmarks.
+
+## Public demo check · 2026-12-17
+
+The [offline comparison](../wifi-demo.html) and [README animation](../assets/wifi_overview.gif) use the saved results above. For display, the interactive maps average 2 × 2 samples of smoothed linear power and quantize the range −20 to +8 dB. The room readouts use the original sample statistics. The pulse replay uses 73 frames at 100 × 80 pixels with log-scaled peak magnitudes. Switching views does not run the solver.
+
+The public checkout based on `6275699` excludes the local submission work and its extra API guide test. All 47 tests passed on the M3 with MLX explicitly set to CPU (6.22 s) and then Metal (8.93 s). Browser checks covered changing bands, selecting a different router, closing the door at C and playing and pausing the pulse. At 5 GHz, A → C raises whole-home P10 by 2.65 dB using unrounded values. The 1.65 dB placement gain uses the weaker of the two bands.
