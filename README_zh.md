@@ -4,6 +4,8 @@
 
 [English README](README.md) | 中文文档
 
+**从 Wi-Fi 实验开始。** [比较六个路由器位置](examples/README.md#wifi)，观察关门后的变化，查看[覆盖热力图](docs/assets/wifi_apartment.png)和[实测性能与模型限制](docs/devlog/11_wifi_apartment.md)。
+
 ---
 
 ## 项目亮点
