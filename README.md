@@ -10,6 +10,10 @@ English | [中文文档](README_zh.md)
 
 **Try a home Wi-Fi experiment.** [Compare six router positions](examples/README.md#wifi) with a 2.4 and 5 GHz pulse simulation. See [measurements, CPU/Metal timings and model limits](docs/devlog/11_wifi_apartment.md).
 
+![Moving a router changes the coverage in each bedroom. The last frame closes the left door.](docs/assets/wifi_overview.gif)
+
+[Open the offline demo file](docs/wifi-demo.html), choose **Download raw file**, then open it in a browser. Switch bands, move the router or replay the pulse. The demo uses precomputed fields and has Chinese labels. The maps show relative field strength, not network speed.
+
 ---
 
 ## Why `maxwell-mlx`?
