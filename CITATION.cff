@@ -9,7 +9,7 @@ authors:
     orcid: "https://orcid.org/0009-0006-9799-0005"
 repository-code: "https://github.com/mmmlikestomato/maxwell-mlx"
 license: MIT
-version: "0.2.0"
+version: "0.2.1"
 date-released: "2026-12-27"
 keywords:
   - computational electromagnetics

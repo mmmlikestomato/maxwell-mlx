@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "maxwell-mlx"
-version = "0.2.0"
+version = "0.2.1"
 description = "Apple Silicon native differentiable electromagnetics & sub-millisecond inverse design (FDTD + PNGF + High-Q Sensitivity Extrapolation)"
 readme = "README.md"
 license = "MIT"
