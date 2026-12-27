@@ -1,6 +1,6 @@
 # Cover Letter — *Computer Physics Communications* (Computer Programs in Physics)
 
-Date: [Insert Submission Date]
+Date: December 27, 2026
 
 Dear Editor,
 
