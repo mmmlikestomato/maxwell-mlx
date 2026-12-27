@@ -252,7 +252,7 @@ For CPC Program Library verification, \texttt{benchmarks/cpc\_test\_run.py} exec
 \section{Conclusions}
 \label{sec:conclusions}
 
-We have introduced \texttt{maxwell-mlx}, an open-source, heterogeneous-precision 2D electromagnetic simulation and inverse-design package tailored for Apple Silicon unified memory. By combining custom space--time tiled Metal kernels, memory-bounded reverse-reconstruction adjoints, fabrication-robust double-precision PNGF updates, and ROC-safe implicit Matrix Pencil extrapolation, the software makes verified full-wave inverse design fast and reproducible on consumer laptops while exposing honest numerical diagnostics for high-$Q$ and discretization-limited problems.
+We have introduced \texttt{maxwell-mlx}, an open-source, heterogeneous-precision 2D electromagnetic simulation and inverse-design package tailored for Apple Silicon unified memory. By combining custom space--time tiled Metal kernels, memory-bounded reverse-reconstruction adjoints, fabrication-robust double-precision PNGF updates, and ROC-safe implicit Matrix Pencil extrapolation, the software makes verified full-wave inverse design fast and reproducible on consumer laptops while exposing honest numerical diagnostics for high-$Q$ and discretization-limited problems. More broadly, these results suggest that unified-memory consumer architectures can serve as practical, energy-efficient platforms for algorithmic prototyping and reproducible computational physics beyond datacenter GPU clusters.
 
 \section*{CRediT authorship contribution statement}
 \textbf{Jianqiang Ma:} Conceptualization, Methodology, Software, Validation, Formal analysis, Visualization, Writing -- original draft, Writing -- review \& editing.
@@ -267,7 +267,7 @@ During the preparation of this work, the author used AI coding and writing assis
 The source code, verification scripts, and archived benchmark JSON files are available at \url{https://github.com/mmmlikestomato/maxwell-mlx} under the MIT License and will be archived in the CPC Program Library upon acceptance.
 
 \section*{Acknowledgements}
-\emph{[Draft note: confirm funding, institutional support, and contributor acknowledgements prior to submission.]}
+This research did not receive any specific grant from funding agencies in the public, commercial, or not-for-profit sectors. The author thanks the open-source communities behind MLX, NumPy, SciPy, Meep, and Ceviche for providing foundational software tools and reference solvers.
 
 \bibliographystyle{elsarticle-num}
 \bibliography{references}
