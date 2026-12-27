@@ -26,3 +26,4 @@ University of Kassel, Kassel, Germany
 Email: uk115350@student.uni-kassel.de
 ORCID: 0009-0006-9799-0005
 Repository: https://github.com/mmmlikestomato/maxwell-mlx
+Zenodo Archive (DOI): https://doi.org/10.5281/zenodo.25684655

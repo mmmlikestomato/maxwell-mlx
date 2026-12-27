@@ -4,6 +4,8 @@
 
 **基于 Apple Silicon（MLX / Metal）的二维可微电磁仿真与光子器件逆向设计。**
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25684655.svg)](https://doi.org/10.5281/zenodo.25684655)
+
 [English README](README.md) | 中文文档
 
 ## CPC 论文复现入口
