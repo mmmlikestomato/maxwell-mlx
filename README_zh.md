@@ -1,6 +1,6 @@
 # `maxwell-mlx`
 
-**v0.2.0** — [Studio 中文操作说明](docs/studio_zh.md) · [English guide](docs/studio.md)。安装 `python -m pip install ".[studio]"` 后运行 `maxwell-studio`。提供五套可编辑模板与独立恢复草稿。历史版本：v0.1.1、v0.1.0。
+**v0.2.1** — [Studio 中文操作说明](docs/studio_zh.md) · [English guide](docs/studio.md)。安装 `python -m pip install ".[studio]"` 后运行 `maxwell-studio`。提供五套可编辑模板与独立恢复草稿。历史版本：v0.2.0、v0.1.1、v0.1.0。
 
 **基于 Apple Silicon（MLX / Metal）的二维可微电磁仿真与光子器件逆向设计。**
 

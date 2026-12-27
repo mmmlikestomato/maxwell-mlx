@@ -74,7 +74,17 @@ def main() -> None:
             p = ROOT / rel
             if not p.exists():
                 raise FileNotFoundError(f"Missing archive path: {p}")
-            tf.add(p, arcname=f"maxwell-mlx/{rel}", filter=lambda ti: None if "__pycache__" in ti.name or ti.name.endswith(".pyc") else ti)
+            tf.add(
+                p,
+                arcname=f"maxwell-mlx/{rel}",
+                filter=lambda ti: None
+                if (
+                    "__pycache__" in ti.name
+                    or ti.name.endswith(".pyc")
+                    or ti.name.endswith(".DS_Store")
+                )
+                else ti,
+            )
 
     # 3. Checksums
     lines = []

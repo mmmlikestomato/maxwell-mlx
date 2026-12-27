@@ -1,6 +1,6 @@
 # `maxwell-mlx`
 
-**v0.2.0** — [Studio guide](docs/studio.md) · [中文操作说明](docs/studio_zh.md). Install with `python -m pip install ".[studio]"` and run `maxwell-studio`. Includes five editable templates and per-window recovery drafts. Previous releases: v0.1.1, v0.1.0.
+**v0.2.1** — [Studio guide](docs/studio.md) · [中文操作说明](docs/studio_zh.md). Install with `python -m pip install ".[studio]"` and run `maxwell-studio`. Includes five editable templates and per-window recovery drafts. Previous releases: v0.2.0, v0.1.1, v0.1.0.
 
 **Differentiable 2D electromagnetics and photonic inverse design on Apple Silicon.**
 
