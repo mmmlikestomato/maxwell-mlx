@@ -1,0 +1,29 @@
+{
+  "package_version": "0.1.0.dev0",
+  "python": "3.13.2",
+  "machine": "arm64",
+  "mlx": "0.32.5",
+  "device": "Device(gpu, 0)",
+  "fdtd": {
+    "tm11_exact": 0.20030840419244386,
+    "tm11_measured": 0.20027406300609346,
+    "tm11_rel_err": 0.00017144156526456946,
+    "cpml_tiled_rel_l2": 0.0
+  },
+  "adjoint": {
+    "objective": 0.00037510621948272095,
+    "adj_directional": -9.250791891467159e-07,
+    "fd_directional": -9.281348069115937e-07,
+    "directional_rel_err": 0.0032922133100960795,
+    "memory_compression": 175.9674134419552
+  },
+  "pngf": {
+    "woodbury_rank8_rel_err": 6.897666076479907e-16
+  },
+  "extrap": {
+    "truncated_rel_err": 0.670320046035626,
+    "extrapolated_rel_err": 1.2797108792011702e-14,
+    "retained_rank": 2
+  },
+  "elapsed_s": 0.686
+}

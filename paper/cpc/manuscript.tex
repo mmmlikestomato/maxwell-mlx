@@ -1,0 +1,275 @@
+\documentclass[preprint,12pt,3p]{elsarticle}
+
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{siunitx}
+
+\journal{Computer Physics Communications}
+\emergencystretch=1.5em
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{\texttt{maxwell-mlx}: Apple Silicon native differentiable 2D electromagnetics, tiled Metal kernels, and inverse design}
+
+\author[1]{Jianqiang Ma\corref{cor1}}
+\ead{uk115350@student.uni-kassel.de}
+\cortext[cor1]{Corresponding author. ORCID: 0009-0006-9799-0005.}
+\affiliation[1]{organization={Department of Electrical and Computer Engineering, University of Kassel},
+                city={Kassel},
+                country={Germany}}
+
+\begin{abstract}
+We present \texttt{maxwell-mlx}, an open-source Python package for verifiable two-dimensional (2D) differentiable electromagnetic simulation and inverse design built natively for Apple Silicon unified memory. By combining single-precision Metal GPU time stepping (\texttt{MLX} and custom space--time tiled Metal kernels) with double-precision Apple Accelerate CPU sparse and spectral linear algebra, the package enables full-wave forward modeling, memory-bounded adjoint optimization, and lithography-robust discrete search on consumer 16~GB laptops without CUDA hardware. The software integrates three core engines under a unified \texttt{Simulation}--\texttt{Result} workflow: (i) a 2D $\mathrm{TM}_z$/$\mathrm{TE}_z$ Yee--CPML FDTD solver~\cite{Yee1966,Roden2000} with space--time tiled Metal execution (up to 4.15~Gcells/s PEC and 3.64~Gcells/s CPML on an Apple M3) and a boundary-reconstructed reverse adjoint achieving over $300\times$ history compression; (ii) a double-precision FDFD Precomputed Numerical Green Function (PNGF) engine with Woodbury low-rank updates, Min--Max etch-robust direct binary search, and SVG/GDSII export; and (iii) an implicit-differentiation Matrix Pencil extrapolator with Z-transform region-of-convergence safety and analytic Hessian preconditioning for high-$Q$ sensitivities. Validation against analytical solutions, Meep, and Ceviche covers both closed cavities and open absorbing boundaries, achieving a 196-cell reverse-adjoint gradient cosine similarity of $0.99999894$ (relative $L_2$ error $0.21\%$) against Ceviche reverse-mode differentiation. We also report a controlled weak-mode study demonstrating that local fit-derivative agreement ($\sim 10^{-6}$) does not guarantee physical sensitivity accuracy under noisy truncated windows, and that nested-window consistency fails as a screening rule.
+\end{abstract}
+
+\begin{keyword}
+Computational electromagnetics \sep FDTD \sep FDFD \sep Inverse design \sep Adjoint method \sep Apple Silicon \sep MLX \sep Matrix Pencil
+\end{keyword}
+
+\end{frontmatter}
+
+\noindent\textbf{Program Summary}
+\begin{small}
+\noindent
+\textit{Program Title:} \texttt{maxwell-mlx} \\
+\textit{CPC Library link to program files:} (to be assigned upon acceptance) \\
+\textit{Developer's repository link:} \url{https://github.com/mmmlikestomato/maxwell-mlx} \\
+\textit{Licensing provisions:} MIT License \\
+\textit{Programming language:} Python ($\ge 3.11$), Metal Shading Language (embedded via MLX) \\
+\textit{Supplementary material:} Cross-solver validation scripts, benchmark JSON archives, and a 0.69~s Test Run script (\texttt{benchmarks/cpc\_test\_run.py}). \\
+\textit{Nature of problem:} Two-dimensional electromagnetic wave propagation, broadband time-domain adjoint optimization, discrete frequency-domain topology optimization under fabrication tolerances, and high-$Q$ spectral sensitivity estimation on consumer Apple Silicon hardware. \\
+\textit{Solution method:} Heterogeneous-precision architecture pairing \texttt{float32} MLX/Metal Yee--CPML FDTD (including $32\times 32$ space--time tiled kernels and lossless-box reverse-reconstruction adjoints) with \texttt{float64}/\texttt{complex128} CPU sparse LU Precomputed Numerical Green Functions (Woodbury updates) and Variable-Projection Matrix Pencil spectral extrapolation with analytic-Hessian implicit differentiation. \\
+\textit{Additional comments including restrictions and unusual features:} Restricted to 2D ($\mathrm{TM}_z$/$\mathrm{TE}_z$) geometries. GPU acceleration requires Apple Silicon with Metal support; frequency-domain PNGF and spectral extrapolation modules run on standard NumPy/SciPy CPU stacks. All core numerical contracts are verified on both explicit \texttt{mx.cpu} and Metal \texttt{mx.gpu} backends (277 tests passing each, zero skips). \\
+\end{small}
+
+\section{Introduction}
+\label{sec:intro}
+
+Gradient-based and discrete electromagnetic inverse design enable compact, high-efficiency nanophotonic and radio-frequency components such as bends, power splitters, and resonant filters. However, mainstream differentiable electromagnetic frameworks are primarily engineered for CUDA datacenter GPUs or multi-node CPU clusters~\cite{Oskooi2010,Hughes2019,Mahlau2026,Park2026}. Researchers prototyping designs on Apple Silicon (M1--M4) laptops typically encounter three bottlenecks: (i) low CPU throughput or unsupported GPU backends; (ii) $O(N_t N_x N_y)$ memory growth when storing forward FDTD field histories for reverse-mode automatic differentiation; and (iii) delayed convergence of high-$Q$ FDTD sensitivities~\cite{Kim2026} alongside high sparse-factorization cost during morphological etch-tolerance evaluations~\cite{Nguyen2026}.
+
+\texttt{maxwell-mlx} addresses these bottlenecks natively on Apple Silicon unified memory via Apple \texttt{MLX}~\cite{mlx2023}. Rather than pursuing a monolithic GPU-only stack, the package assigns each numerical workload to its natural precision and execution unit: \texttt{float32} Yee--CPML time stepping and boundary-reconstructed adjoints execute on the Metal GPU, while \texttt{float64}/\texttt{complex128} sparse LU factorizations, Woodbury low-rank updates, and Variable-Projection Matrix Pencil decompositions execute on the CPU via Accelerate/SciPy.
+
+Table~\ref{tab:comparison} summarizes the architectural positioning relative to established open-source solvers. Existing tools excel at general-purpose 3D simulation (Meep), 2D Python autodiff (Ceviche), or JAX/CUDA 3D FDTD (FDTDX). \texttt{maxwell-mlx} complements them by combining native Apple Silicon tiled Metal execution, memory-wall-free 2D reverse adjoints, fabrication-robust PNGF updates, and ROC-safe implicit-differentiation spectral extrapolation inside one lightweight, independently testable package.
+
+\begin{table}[t]
+\centering
+\caption{Positioning of \texttt{maxwell-mlx} relative to representative open-source electromagnetic solvers.}
+\label{tab:comparison}
+\small
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+Capability & Meep~\cite{Oskooi2010} & Ceviche~\cite{Hughes2019} & FDTDX~\cite{Mahlau2026} & FDTDMEX & \texttt{maxwell-mlx} \\
+\midrule
+Primary backend & C++/CPU & NumPy/CPU & JAX (CUDA/CPU) & MLX & MLX + Metal + SciPy \\
+Native Apple Metal GPU & No & No & No & Yes & Yes (tiled kernels) \\
+2D FDTD reverse adjoint & Yes & Yes & Yes & No & Boundary-recon. \\
+PNGF / Woodbury DBS & No & No & No & No & Yes + GDSII/SVG \\
+Implicit Matrix Pencil & No & No & No & No & Yes (ROC-safe) \\
+Unified Sim/Result API & Yes & Partial & Yes & Minimal & Yes \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\section{Software Architecture and Core Algorithms}
+\label{sec:arch}
+
+\subsection{Unified Interface and Reproducibility}
+
+The package exposes a declarative \texttt{Simulation} $\to$ \texttt{run} $\to$ \texttt{SimulationResult} API (\texttt{simulation.py}, \texttt{result.py}) alongside low-level engine entry points for backward compatibility. Simulations record domain geometry, permittivity/permeability arrays, source waveforms, CPML parameters, probes, running DFT monitors, backend/engine selection (\texttt{standard} or \texttt{tiled}), and provenance metadata (\texttt{config.json}, \texttt{metadata.json}, and optional \texttt{fields.npz}/\texttt{monitors.npz}).
+
+\subsection{Space--Time Tiled Metal FDTD Kernels (\texttt{fdtd.tiled})}
+
+Standard compiled MLX stepping issues two global memory passes per time step (updating $H$ then $E$). Following the logical access count for an interior cell, this reads and writes roughly 13 floating-point values per cell per step. \texttt{TilePlan} (\texttt{fdtd/tiled.py}) replaces per-step global dispatches with custom Metal kernels using $32\times 32$ threadgroups, 12~KiB threadgroup shared memory, thread-local CPML convolution memories ($\psi$), and temporal blocking of $r=4$ steps (for grids $\le 65{,}536$ cells) or $r=3$ steps (larger grids). Ignoring edges and material arrays, a 3-field tile with halo width $r$ reduces idealized global traffic per cell per step to $12\big[(32/(32-2r))^2 + 1\big]/r$ bytes ($8.33$~bytes at $r=4$; $10.06$~bytes at $r=3$). Each threadgroup loads field halos once, advances $r$ coupled Yee--CPML substeps separated by threadgroup barriers, and writes only the valid core region back to unified memory. Table~\ref{tab:ablation} summarizes the archived spatial/temporal ablation guiding the default heuristic: $32\times 32$ with $r=4$ is fastest on small CPML grids ($192\times 160$), whereas $r=3$ avoids halo-recomputation overhead on medium and large grids ($321^2$ and $1312\times 250$).
+
+\begin{table}[t]
+\centering
+\caption{Archived \texttt{TilePlan} spatial/temporal ablation on Apple M3 (\texttt{docs/devlog/perf15\_data/sweep.json}). Values are median wall times (ms) and speedups relative to the compiled MLX baseline.}
+\label{tab:ablation}
+\small
+\begin{tabular}{lrrr}
+\toprule
+Kernel configuration & CPML ($192\times 160$) & EMC ($321^2$) & MZI ($1312\times 250$) \\
+\midrule
+Compiled MLX baseline & 19.77 ms ($1.00\times$) & 94.78 ms ($1.00\times$) & 2{,}837.5 ms ($1.00\times$) \\
+Tiled $16\times 32$, $r=2$ & 7.39 ms ($2.68\times$) & 24.43 ms ($3.88\times$) & 660.6 ms ($4.30\times$) \\
+Tiled $32\times 32$, $r=3$ & 6.09 ms ($3.25\times$) & \textbf{23.20 ms ($4.08\times$)} & \textbf{587.1 ms ($4.83\times$)} \\
+Tiled $32\times 32$, $r=4$ & \textbf{5.22 ms ($3.79\times$)} & 23.39 ms ($4.05\times$) & 611.6 ms ($4.64\times$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Boundary-Reconstructed Reverse Adjoint (\texttt{fdtd.adjoint2d})}
+
+Inspired by Ref.~\cite{Park2026}, \texttt{ReverseAdjointFDTD2D} eliminates full-volume time-history storage inside a lossless design box $\Omega_{\mathrm{box}} = [x_0, x_1) \times [y_0, y_1)$ enclosed strictly inside the non-PML region. During the forward sweep, only the final interior state and four one-cell-thick tangential magnetic boundary strips are retained:
+\begin{equation}
+E_z^{n} = E_z^{n+1} - S_E^{(n)} - \frac{\Delta t}{\varepsilon_r}(\nabla \times \mathbf{H}^{n+1/2})_z,
+\end{equation}
+reducing history storage from $O(N_t W H)$ to $O(W H + 2 N_t (W + H))$. Boundary strips are periodically packed into contiguous chunks so MLX strided views do not retain parent 2D buffers. Soft point and line sources inside $\Omega_{\mathrm{box}}$ are reversed consistently, and the backward adjoint sweep applies the exact discrete transpose of the Yee--CPML step via \texttt{mx.compile(mx.vjp(\_step\_tmz\_cpml))} (with an optional native Metal gather-transpose adjoint in \texttt{fdtd/metal\_adjoint.py} for lossless PEC problems).
+
+\subsection{Fabrication-Robust PNGF Engine (\texttt{pngf})}
+
+\texttt{PNGFEngine2D} performs a single double-precision sparse LU factorization of the stretched-coordinate 2D $\mathrm{TM}_z$ FDFD operator $A_0 = D_{\mathrm{curl}} - k_0^2 \operatorname{diag}(\varepsilon_{\mathrm{bg}})$ and precomputes the reduced Green matrices $Z_{dd}$, $Z_{od}$, $E_d$, and $F$~\cite{Nguyen2026}. For any rank-$M$ permittivity perturbation $\Delta \boldsymbol{\varepsilon}$ on unique local indices $I$, setting $D = -k_0^2 \operatorname{diag}(\Delta \boldsymbol{\varepsilon})$ and $K = I_M + D Z_{dd}[I, I]$ yields exact non-mutating trial updates
+\begin{equation}
+F_{\mathrm{new}} = F - Z_{od}[:, I]\, K^{-1} (D E_d[I, :]),
+\end{equation}
+in $O(M^3 + N_{\mathrm{out}} M N_{\mathrm{inc}})$ operations, together with exact single-cell sensitivities
+\begin{equation}
+\frac{\partial F}{\partial \varepsilon_p} = +k_0^2\, Z_{od}[:, p]\, E_d[p, :].
+\end{equation}
+Building on this nominal state, \texttt{run\_pngf\_dbs} evaluates nominal, eroded, and dilated masks under a Min--Max lithography-robust objective $\mathcal{J} = (1-\alpha)\min(\mathrm{FoM}_{\mathrm{nom}}, \mathrm{FoM}_{\mathrm{ero}}, \mathrm{FoM}_{\mathrm{dil}}) + \alpha\overline{\mathrm{FoM}}$, with exact upper-bound screening and zero-dependency SVG and binary GDSII v6.0 layout export.
+
+\subsection{ROC-Safe Implicit-Differentiation Matrix Pencil (\texttt{extrap})}
+
+For late-time ring-down traces on window $[n_0, N)$, \texttt{extrapolate\_dft} estimates damped discrete poles $\lambda_k = e^{s_k \Delta t}$ via the Hua--Sarkar Matrix Pencil~\cite{Hua1990}, polishes them to the Golub--Pereyra Variable-Projection stationary point~\cite{Golub1973}, and completes the truncated DFT analytically~\cite{Kim2026}. Three numerical safeguards ensure reliable use in gradient-based optimization:
+\begin{enumerate}
+    \item \textbf{Z-transform ROC fallback:} Any dominant pole violating the dimensionless window-decay test $-\operatorname{Re}(s_k) T_{\mathrm{win}} \ge \eta_{\min}$ (default $10^{-8}$) triggers a consistent direct-only DFT fallback in both forward and reverse paths rather than artificial unit-circle clamping.
+    \item \textbf{Preconditioned analytic Hessian VJP:} The implicit-function-theorem vector--Jacobian product splits the Variable-Projection Hessian as $H_{\theta\theta} = J_1^T J_1 + H_{\mathrm{curv}}$ and solves in $J_1$-whitened SVD coordinates ($J_1 = U_J \Sigma_J V_J^T$) without squaring $\kappa(J_1)$:
+    \begin{equation}
+    H_{\theta\theta}^{-1} g = V_J \Sigma_J^{-1} \bigl(I + \Sigma_J^{-1} V_J^T H_{\mathrm{curv}} V_J \Sigma_J^{-1}\bigr)^{-1} \Sigma_J^{-1} V_J^T g.
+    \end{equation}
+    When the residual satisfies $\|R\|_F / \|Y_w\|_F \le 100\,\epsilon_{\mathrm{mach}}\max(L, \kappa(V))$, the effective residual is zeroed to suppress roundoff-induced negative curvature on closely spaced poles.
+    \item \textbf{Conditioning diagnostics:} \texttt{ExtrapolationResult} exposes \texttt{used\_extrapolation}, \texttt{fallback\_reason}, \texttt{retained\_rank}, \texttt{min\_window\_decay\_observed}, \texttt{hessian\_cond}, and \texttt{stationarity\_grad\_norm}.
+\end{enumerate}
+
+\section{Verification, Cross-Solver Validation, and Weak-Mode Study}
+\label{sec:verify}
+
+\subsection{Closed-Domain Meep and Ceviche Cross-Checks}
+
+In a $3\times 2$ closed PEC cavity ($\varepsilon_r = 2.25$, analytical $\mathrm{TM}_{11}$ frequency $f_{11} = 0.2003084042$), MLX Metal FDTD and Meep~1.36.0 agree to within $7.22\times 10^{-7}$ relative discrepancy across resolutions 10, 20, and 30 cells per unit length. At the coarsest spacing, both share a $0.069\%$ discretization bias against the analytical value, illustrating why pairwise solver agreement alone does not guarantee accuracy. In a $23\times 15$ closed FDFD domain with a dielectric inclusion, the native sparse solver agrees with Ceviche~0.1.3~\cite{Hughes2019} to a relative $L_2$ field error of $8.94\times 10^{-15}$, and centered-difference sensitivity at step $10^{-5}$ matches Ceviche's reverse-mode derivative to $1.67\times 10^{-9}$.
+
+\subsection{Open-Boundary CPML and Reverse-Adjoint Cross-Check}
+
+To verify absorbing boundaries and production time-domain adjoints independently, \texttt{benchmarks/cpc\_cross\_check.py} evaluates an open 2D $\mathrm{TM}_z$ scattering problem ($80\times 72$, $\Delta x = 0.05$, $f=0.80$, 25 cells/wavelength, 1800 steps) containing an asymmetric dielectric block inside a $14\times 14$ design box (196 variables). We compare \texttt{maxwell-mlx} (Metal \texttt{float32}, 16-cell CPML, running DFT + \texttt{ReverseAdjointFDTD2D}) against Ceviche~0.1.3 (CPU \texttt{complex128}, 20-cell SC-PML, frequency-domain reverse-mode autodiff). Using a single global scalar source factor calibrated strictly on the vacuum background ($|\alpha| = 1.000539$, confirming our analytical $J$-DFT and $\operatorname{sinc}$ normalization to $0.054\%$), Figure~\ref{fig:cross} shows:
+\begin{itemize}
+    \item Open-boundary relative $L_2$ field errors of $0.26\%$ (vacuum), $0.33\%$ (total), and $0.51\%$ (scattered).
+    \item Objective value agreement of $0.055\%$ ($1.8440\times 10^{-5}$ vs.\ $1.8450\times 10^{-5}$).
+    \item Across all 196 design cells, a reverse-reconstruction adjoint gradient \textbf{cosine similarity of $0.99999894$}, relative $L_2$ error of \textbf{$0.21\%$}, and norm ratio of $0.9985$, while cutting history memory by \textbf{$306.87\times$} ($405.4$~KiB vs.\ $124.4$~MiB).
+\end{itemize}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig2_cross_validation.pdf}
+\caption{Independent open-boundary cross-validation against Ceviche~0.1.3 (CPU \texttt{complex128}, 20-cell SC-PML) for an asymmetric dielectric block inside a 196-cell design box. (a) Relative field, objective, and gradient errors using a single vacuum-calibrated source scale ($|\alpha|=1.000539$). (b) Cell-wise comparison of Metal \texttt{float32} boundary-reconstructed time-domain adjoint gradients against Ceviche reverse-mode differentiation.}
+\label{fig:cross}
+\end{figure}
+
+\subsection{When Are Extrapolated High-$Q$ Sensitivities Trustworthy?}
+
+Controlled synthetic two-mode experiments (\texttt{benchmarks/weak\_mode\_windows.py} and \texttt{weak\_mode\_factorial.py}, 768 + 1{,}152 paired trials) reveal a critical distinction between \emph{differentiating a fitted model accurately} and \emph{recovering the true physical sensitivity} (Figure~\ref{fig:weakmode}). At noise $\sigma = 10^{-5}$ and singular-value tolerance $10^{-5}$, shortening the fitting window from $400$ to $140$ points keeps the implicit derivative within $\sim 10^{-6}$ of noisy local finite differences, yet pushes median error relative to the exact infinite-time noise-free derivative from $1.54\%$ to $20.91\%$ (and from $12.70\%$ to $97.37\%$ at $\sigma = 10^{-4}$). Furthermore, a factorial study shows that agreement between nested windows ($260$ vs.\ $400$ points within $2\%$) fails as an automated acceptance rule: at $\sigma=10^{-5}$, the fraction of trials meeting the $2\%$ physical-error target drops from $60.4\%$ (unfiltered, 116/192) to $57.5\%$ (screened, 46/80); at $\sigma=10^{-4}$, 0/10 screened trials pass. Because nested windows share the same realization of noise, their agreement can mask correlated bias.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig3_weak_mode_sensitivity.pdf}
+\caption{Reliability study of Matrix Pencil implicit-differentiation sensitivities on a noisy two-mode signal. (a) Median relative error against the exact infinite-time noise-free derivative across fitting windows and noise levels (local fit-derivative error remains $\sim 10^{-6}$). (b) Nested-window consistency screening ($260$ vs.\ $400$ points) fails to enrich truly accurate gradients.}
+\label{fig:weakmode}
+\end{figure}
+
+\section{Performance Benchmarks and Representative Applications}
+\label{sec:perf}
+
+\subsection{Unified Apple M3 Throughput and Memory Scaling}
+
+Figure~\ref{fig:perf} and Table~\ref{tab:perf} report synchronized end-to-end forward timings (isolated process per engine, median of 5 warm runs after 1 cold warmup; 3 for NumPy) on an Apple M3 (16~GB unified memory, macOS~27.2, Python~3.13.2, MLX~0.32.5, \texttt{float32}). On $1024\times 1024$ grids ($256$ steps), \texttt{metal\_tiled} reaches \textbf{4,152.9~Mcells/s} (PEC) and \textbf{3,635.3~Mcells/s} (CPML), accelerating over compiled \texttt{mlx\_metal} by $4.00\times$ (PEC) and $5.24\times$ (CPML) while reducing peak CPML MLX memory by $2.42\times$ ($440.6$ vs.\ $1{,}068.0$~MiB). It also outperforms a constant-vacuum-coefficient \texttt{jax\_cpu} baseline ($2{,}866.1$~Mcells/s) by $1.45\times$ while retaining full spatial coefficient arrays. Numerical parity of the final $E_z$ norm is exact ($0.000\times 10^0$ spread) in 7 of 8 grid/boundary cases and $5.09\times 10^{-5}$ between GPU and CPU on the attenuated $256^2$ CPML tail.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig1_perf_scaling.pdf}
+\caption{Unified Apple M3 (16~GB, \texttt{float32}) forward throughput and memory scaling from $128^2$ to $1024^2$ cells: (a) PEC ($\mathrm{npml}=0$), (b) CPML ($\mathrm{npml}=16$), and (c) peak MLX allocator memory under CPML.}
+\label{fig:perf}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Apple M3 forward throughput (Mcells/s) on $1024\times 1024$ ($256$ steps) and $512\times 512$ ($512$ steps) grids.}
+\label{tab:perf}
+\begin{tabular}{llrrrr}
+\toprule
+Grid & Boundary & \texttt{mlx\_cpu} & \texttt{jax\_cpu}$^*$ & \texttt{mlx\_metal} & \texttt{metal\_tiled} \\
+\midrule
+$512^2$ & PEC ($\mathrm{npml}=0$) & 445.1 & 1{,}843.8 & 1{,}233.5 & \textbf{3{,}858.7} \\
+$512^2$ & CPML ($\mathrm{npml}=16$) & 154.3 & --- & 716.8 & \textbf{3{,}337.4} \\
+$1024^2$ & PEC ($\mathrm{npml}=0$) & 557.1 & 2{,}866.1 & 1{,}037.1 & \textbf{4{,}152.9} \\
+$1024^2$ & CPML ($\mathrm{npml}=16$) & 163.3 & --- & 693.8 & \textbf{3{,}635.3} \\
+\bottomrule
+\multicolumn{6}{l}{\footnotesize $^*$JAX baseline uses constant vacuum coefficients; MLX/Metal engines retain full spatial arrays.}
+\end{tabular}
+\end{table}
+
+\subsection{End-to-End Discrete Trial Speedup: PNGF vs.\ Ceviche}
+
+To benchmark frequency-domain topology-search cost directly against an external solver (\texttt{benchmarks/cpc\_pngf\_vs\_ceviche.py}), we evaluate 20 sequential rank-8 dielectric perturbations inside a $12\times 12$ design region on an open $60\times 48$ grid ($\mathrm{npml}=12$, $f=0.8$). Fresh sparse solves in Ceviche~0.1.3 require a median of \textbf{13.02~ms per trial} ($261.2$~ms total). \texttt{PNGFEngine2D} performs one precomputation in $41.05$~ms and evaluates each subsequent rank-8 trial in \textbf{0.0222~ms} ($0.61$~ms for all 20 trials)—a \textbf{587.0$\times$ per-trial speedup}, reaching break-even after just \textbf{3.2 trials} and delivering a $6.27\times$ end-to-end speedup over 20 trials with a normalized monitor-power profile relative $L_2$ discrepancy of $2.35\times 10^{-6}$.
+
+\subsection{Representative Photonic Inverse-Design Showcases}
+
+All three core engines support converged, reproducible device studies shipped under \texttt{examples/} (Figures~\ref{fig:bend}--\ref{fig:highq}):
+\begin{itemize}
+    \item \textbf{Broadband $90^\circ$ waveguide bend (\texttt{01\_waveguide\_bend\_fdtd.py}):} Reverse-reconstruction adjoint optimization achieves $98.64\%$ transmission in $30.0$~s on Apple M3, maintaining flat $88.2$--$93.0$~MiB Metal memory across $N_t = 100$--$1600$ steps (versus $838.2$~MiB for full-tape autodiff, $9.02\times$ reduction).
+    \item \textbf{Etch-robust 50:50 splitter (\texttt{02\_splitter\_pngf\_robust.py}):} Rank-8 Woodbury trials execute in $0.0149$~ms ($2{,}041\times$ faster than a fresh sparse solve, $1.5\times 10^{-14}$ accuracy). Min--Max optimization lifts worst-case $\pm 50$~nm etch-bias transmission from $15.50\%$ to $87.04\%$ in $7.94$~s, exporting verified SVG and binary GDSII v6.0 layouts.
+    \item \textbf{High-$Q$ cavity extrapolation (\texttt{03\_highq\_cavity\_extrap.py}):} On an MLX cavity ($Q=159.9$), extrapolating a $0.6\tau$ trace cuts sensitivity error from $90.75\%$ (direct DFT) to $0.02\%$ ($11\times$ fewer time steps), and fixes the over-coupled dip of a synthetic dual-pole filter ($Q=400$) using $6.6\times$ fewer samples.
+\end{itemize}
+Additional exploratory scripts (antenna arrays, horn contours, EMC shielding, and an experimental \texttt{PySide6} desktop frontend) are provided in the repository but excluded from the core quantitative benchmarks.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/phase2_waveguide_bend_summary.png}
+\caption{Broadband $90^\circ$ silicon waveguide bend optimized on Apple M3 via boundary-reconstructed reverse adjoints: optimized binary layout (left), full-wave $E_z$ propagation (middle), and 30.0~s convergence reaching $98.64\%$ hard-binary transmission (right).}
+\label{fig:bend}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.84\textwidth]{figures/phase3_pngf_splitter_robust.png}
+\caption{Etch-robust 50:50 power splitter designed via Min--Max PNGF direct binary search: standard vs.\ robust layouts (top), full-wave $|E_z|$ distribution of the robust design (bottom left), and $\pm 50$~nm etch-bias transmission lifting worst-case performance from $15.5\%$ to $87.0\%$ (bottom right).}
+\label{fig:splitter}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/phase4_highq_sensitivity.png}
+\caption{High-$Q$ delayed sensitivity convergence and Matrix Pencil extrapolation: (a) Apple M3 MLX cavity ($Q=160$) verifying the $(1+T/\tau)e^{-T/\tau}$ scaling, (b) synthetic dual-pole filter passband recovery, and (c) optimization trajectory using $6.6\times$ fewer time samples.}
+\label{fig:highq}
+\end{figure}
+
+\section{Limitations and CPC Test Run}
+\label{sec:limits}
+
+\texttt{maxwell-mlx} is strictly two-dimensional; out-of-plane radiation losses and 3D fabrication yield require separate validation. The \texttt{float32} FDTD backend is well suited for broadband propagation and gradients, though extreme dynamic-range tails and curved-interface staircasing errors (documented separately in the repository development logs) still require mesh-refinement studies. The \texttt{TilePlan} Metal fast path targets single-point $\mathrm{TM}_z$ workloads; multi-source, $\mathrm{TE}_z$, and general monitoring fall back transparently to the compiled MLX stepper.
+
+\textbf{Hardware scope statement.} All throughput measurements in this study evaluate consumer Apple Silicon unified-memory laptops (M3, 16~GB) without CUDA hardware; we do not claim absolute runtime parity against datacenter GPUs (e.g., H100/H200) or large-scale 3D MPI solvers.
+
+For CPC Program Library verification, \texttt{benchmarks/cpc\_test\_run.py} executes a self-contained deterministic check across all modules in \textbf{0.69~s} on Apple M3 Metal (\texttt{TM11} error $0.017\%$, \texttt{TilePlan} CPML parity $0.0$, reverse-adjoint directional FD error $0.33\%$ with $176.0\times$ compression, PNGF rank-8 error $6.90\times 10^{-16}$, Matrix Pencil extrapolation error $1.28\times 10^{-14}$ vs.\ $67.0\%$ truncated error). The full regression suite (\texttt{tools/verify.py}) passes \textbf{277/277} tests on both explicit \texttt{mx.cpu} (63.18~s) and Metal \texttt{mx.gpu} (25.85~s) with zero skips.
+
+\section{Conclusions}
+\label{sec:conclusions}
+
+We have introduced \texttt{maxwell-mlx}, an open-source, heterogeneous-precision 2D electromagnetic simulation and inverse-design package tailored for Apple Silicon unified memory. By combining custom space--time tiled Metal kernels, memory-bounded reverse-reconstruction adjoints, fabrication-robust double-precision PNGF updates, and ROC-safe implicit Matrix Pencil extrapolation, the software makes verified full-wave inverse design fast and reproducible on consumer laptops while exposing honest numerical diagnostics for high-$Q$ and discretization-limited problems.
+
+\section*{CRediT authorship contribution statement}
+\textbf{Jianqiang Ma:} Conceptualization, Methodology, Software, Validation, Formal analysis, Visualization, Writing -- original draft, Writing -- review \& editing.
+
+\section*{Declaration of competing interest}
+The author declares that he has no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.
+
+\section*{Declaration of generative AI and AI-assisted technologies in the manuscript preparation process}
+During the preparation of this work, the author used AI coding and writing assistants (including OpenAI Codex and Google Gemini/Antigravity) in order to assist with software refactoring, benchmark scripting, cross-solver verification harness implementation, test execution, and drafting and editing text. After using these tools, the author must review, edit, and verify all code, derivations, references, and numerical claims and takes full responsibility for the content of the publication. \emph{[Draft note: finalize exact tool/model inventory after human review prior to submission.]}
+
+\section*{Data and code availability}
+The source code, verification scripts, and archived benchmark JSON files are available at \url{https://github.com/mmmlikestomato/maxwell-mlx} under the MIT License and will be archived in the CPC Program Library upon acceptance.
+
+\section*{Acknowledgements}
+\emph{[Draft note: confirm funding, institutional support, and contributor acknowledgements prior to submission.]}
+
+\bibliographystyle{elsarticle-num}
+\bibliography{references}
+
+\end{document}

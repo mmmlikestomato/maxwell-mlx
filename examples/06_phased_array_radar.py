@@ -117,15 +117,15 @@ def transmit_sources(angle_deg: float):
 def mlx_run(
     angle_deg: float, eps: np.ndarray, sigma: np.ndarray, capture_frames: bool = False
 ) -> tuple[np.ndarray, list[np.ndarray]]:
+    from maxwell_mlx._examples import time_domain
     from maxwell_mlx.core import PointProbe2D
-    from maxwell_mlx.fdtd import FDTD2D
 
     sources = transmit_sources(angle_deg)
     probes = [PointProbe2D(f"rx{i}", TX_IX, int(j)) for i, j in enumerate(ELEMENT_IY)]
-    result = FDTD2D(GRID, eps_r=eps, sigma_e=sigma, compiled=True).run(
-        N_STEPS, sources=sources, probes=probes, snapshot_every=32 if capture_frames else None
-    )
-    traces = np.stack([result.probes[p.name] for p in probes], axis=1)
+    result = time_domain(
+        GRID, eps, sources, sigma=sigma, monitors=probes, length_unit_m=1.
+    ).run(n_steps=N_STEPS, snapshot_every=32 if capture_frames else None)
+    traces = np.stack([result.monitors[p.name].values for p in probes], axis=1)
     return traces.astype(np.float32), [a[::2, ::2].astype(np.float16) for a in result.snapshots]
 
 

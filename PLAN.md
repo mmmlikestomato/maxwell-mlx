@@ -2,6 +2,10 @@
 
 > Architecture, phased milestones, numerical verification gates, M3 16 GB resource budget, and documentation strategy.
 
+## Current direction
+
+Follow the [v0.3–v0.6 implementation plan (Chinese)](docs/roadmap.md) for upcoming 2D inverse design work. See the [Studio release readiness review](docs/devlog/studio02.md) before extending the editor with GUI21. The original phases below retain their numerical acceptance criteria.
+
 ## Phases & Numerical Acceptance Gates
 
 | Phase | Core Deliverable | Mandatory Verification Gate (`pytest` / `benchmarks`) | Archiving Outputs |

@@ -1,0 +1,20 @@
+[
+  {
+    "case": "rods",
+    "frames": 160,
+    "max_relative_l2": 0.0,
+    "post_resume_frames_s": 35.42808007489997
+  },
+  {
+    "case": "guide",
+    "frames": 160,
+    "max_relative_l2": 0.0,
+    "post_resume_frames_s": 37.78295931590586
+  },
+  {
+    "case": "pec",
+    "frames": 26,
+    "max_relative_l2": 0.0,
+    "post_resume_frames_s": 32.500505802689744
+  }
+]

@@ -93,12 +93,12 @@ def simulate(backend, width="short", stride=STRIDE, **target):
     if backend == "numpy":
         trace, frames = numpy_run(eps, sigma, src, probe, stride)
     else:
-        from maxwell_mlx.fdtd import FDTD2D
+        from maxwell_mlx._examples import time_domain
 
-        run = FDTD2D(GRID, eps_r=eps, sigma_e=sigma).run(
-            N, sources=[src], probes=[probe], snapshot_every=stride
+        run = time_domain(GRID, eps, [src], sigma=sigma, monitors=[probe], length_unit_m=1.).run(
+            n_steps=N, snapshot_every=stride
         )
-        trace, frames = run.probes["rx"], run.snapshots
+        trace, frames = run.monitors["rx"].values, list(run.snapshots)
     if not np.isfinite(trace).all():
         raise FloatingPointError("Nonfinite receiver trace")
     times = (np.arange(N) + 1) * GRID.dt - pulse.peak_time

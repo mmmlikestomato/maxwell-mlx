@@ -1,0 +1,69 @@
+{
+  "device": {
+    "platform": "macOS-27.2-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "python": "3.13.2",
+    "mlx_version": "0.32.5",
+    "default_device": "Device(gpu, 0)",
+    "metal_available": true,
+    "metal_device_name": "Apple M3",
+    "max_recommended_working_set_gb": 11.84,
+    "memory_gb": 16.0
+  },
+  "physics_accuracy": {
+    "cpml_reflection_tmz_db": -102.65,
+    "cpml_reflection_tez_db": -102.41,
+    "pec_tm11_rel_error_pct": 0.124,
+    "yee_energy_rel_drift": 2.05e-07
+  },
+  "throughput": [
+    {
+      "grid": "128x128",
+      "n_cells": 16384,
+      "n_steps": 400,
+      "numpy_cpu_s": 0.0407,
+      "numpy_cpu_mcells_s": 161.0,
+      "mlx_eager_s": 0.0645,
+      "mlx_eager_mcells_s": 101.7,
+      "mlx_compiled_s": 0.0251,
+      "mlx_compiled_mcells_s": 261.1,
+      "speedup_vs_numpy": 1.62
+    },
+    {
+      "grid": "256x256",
+      "n_cells": 65536,
+      "n_steps": 400,
+      "numpy_cpu_s": 0.1188,
+      "numpy_cpu_mcells_s": 220.7,
+      "mlx_eager_s": 0.1608,
+      "mlx_eager_mcells_s": 163.1,
+      "mlx_compiled_s": 0.0501,
+      "mlx_compiled_mcells_s": 523.1,
+      "speedup_vs_numpy": 2.37
+    },
+    {
+      "grid": "512x512",
+      "n_cells": 262144,
+      "n_steps": 400,
+      "numpy_cpu_s": 0.4413,
+      "numpy_cpu_mcells_s": 237.6,
+      "mlx_eager_s": 0.4067,
+      "mlx_eager_mcells_s": 257.8,
+      "mlx_compiled_s": 0.1567,
+      "mlx_compiled_mcells_s": 669.3,
+      "speedup_vs_numpy": 2.82
+    },
+    {
+      "grid": "1024x1024",
+      "n_cells": 1048576,
+      "n_steps": 400,
+      "numpy_cpu_s": 2.0913,
+      "numpy_cpu_mcells_s": 200.6,
+      "mlx_eager_s": 2.0623,
+      "mlx_eager_mcells_s": 203.4,
+      "mlx_compiled_s": 0.6374,
+      "mlx_compiled_mcells_s": 658.1,
+      "speedup_vs_numpy": 3.28
+    }
+  ]
+}

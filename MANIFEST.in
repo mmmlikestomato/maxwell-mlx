@@ -5,3 +5,76 @@ include benchmarks/phased_array_radar.json benchmarks/phased_array_radar_metal.j
 include benchmarks/solver_comparison.py benchmarks/comparison/*.json benchmarks/comparison/README.md
 include tools/verify.py docs/api.md
 include CHANGELOG.md CITATION.cff
+include benchmarks/weak_mode_study.py benchmarks/weak_mode_windows.py
+include benchmarks/weak_mode_factorial.py
+
+include examples/02_splitter_pngf_robust.py
+
+include examples/demux/run.py examples/demux/movies.py
+include examples/demux/diagnose.py
+include examples/demux/windows.py examples/demux/coupler.py
+include examples/demux/network.py examples/demux/interferometer.py examples/demux/layout.py
+include examples/demux/calibrate.py examples/demux/phase_check.py examples/demux/refinement.py
+include examples/demux/propagation.py examples/demux/mzi_movies.py docs/devlog/63_grid_data/results.json
+include docs/devlog/63_data/geometry.json docs/devlog/63_data/scattering.json
+include docs/devlog/52_data/tree.json docs/devlog/52_data/components.json docs/devlog/52_data/refine.json
+include examples/demux/fabrication.py examples/demux/projected.py examples/demux/pair.py
+include examples/demux/direct.py examples/demux/joint.py docs/devlog/51_data/seed.npz
+include docs/devlog/22_data/binary.npy docs/devlog/22_data/frequency.csv docs/devlog/22_data/metrics.json
+include docs/devlog/23_data/inputs.npz docs/devlog/23_data/extended.json docs/devlog/23_data/discrete.json
+include examples/antenna.py
+include examples/beam.py
+include examples/ga_beam.py
+include examples/shapes.py
+include examples/horn.py
+include benchmarks/check_robust.py
+include examples/emc.py examples/emc_inverse.py examples/emc_plot.py examples/emc_pulse.py examples/emc_metrics.py
+include docs/devlog/emc_data/*.json docs/devlog/emc_data/scan-*.npz
+include benchmarks/perf.py benchmarks/perf_grad.py benchmarks/perf_jax.py benchmarks/perf_fd.py benchmarks/perf_plot.py benchmarks/perf_report.py
+include docs/devlog/perf_data/*.json docs/devlog/perf_data/jax-requirements.txt
+include benchmarks/perf_api.py benchmarks/perf15_plot.py
+include docs/devlog/perf15_data/*.json
+include benchmarks/perf18.py benchmarks/perf18_grad.py benchmarks/perf18_plot.py
+recursive-include docs/devlog/perf18_data *.json *.png
+
+include benchmarks/perf19.py
+recursive-include docs/devlog/perf19_data *.json
+include tools/build_dispatch.sh src/maxwell_mlx/fdtd/dispatch.m
+exclude src/maxwell_mlx/fdtd/_dispatch.dylib
+include benchmarks/perf22.sh benchmarks/perf22.py benchmarks/perf22_plot.py
+recursive-include docs/devlog/perf22_data *.json *.png
+include benchmarks/perf25.py benchmarks/perf25_check.py benchmarks/perf25_plot.py benchmarks/perf25.sh
+recursive-include docs/devlog/perf25_data *.json *.png
+exclude src/maxwell_mlx/_metal_profile.json
+include benchmarks/perf28.py benchmarks/perf28_profile.py benchmarks/perf28_check.py benchmarks/perf28_plot.py
+include benchmarks/perf28_cal.sh benchmarks/perf28_check.sh
+recursive-include docs/devlog/perf28_data *.json *.png
+include benchmarks/perf31.py benchmarks/perf31.sh benchmarks/perf31_host.py benchmarks/perf31_long.py benchmarks/perf31_plot.py
+recursive-include docs/devlog/perf31_data *.json *.npz *.png
+include benchmarks/perf34.py benchmarks/perf34.sh benchmarks/perf34_long.py benchmarks/perf34_plot.py
+recursive-include docs/devlog/perf34_data *.json *.npz *.png
+include MaxwellStudio.command benchmarks/check_studio.py docs/devlog/gui15.md
+recursive-include docs/devlog/gui15_data *.json *.mxsim *.png *.gif
+include benchmarks/check_analysis_gui.py docs/devlog/gui20.md
+recursive-include docs/devlog/gui20_data *.csv *.png *.pdf *.mxsim *.json
+include benchmarks/check_theme.py docs/devlog/proglass.md
+recursive-include docs/devlog/proglass_data *.png *.json
+include docs/devlog/fiber01.md
+recursive-include docs/devlog/fiber01_data *.png *.gif *.mxsim *.json
+include README_zh.md benchmarks/check_recovery.py docs/studio.md docs/studio_zh.md
+recursive-include src/maxwell_mlx/studio/templates *.mxsim
+include tools/audit_release.py
+include benchmarks/check_layers.py docs/devlog/gui35.md
+recursive-include docs/devlog/gui35_data *.json *.png *.mxsim
+include benchmarks/check_photonics.py benchmarks/check_modal_time.py docs/devlog/gui45.md
+recursive-include docs/devlog/gui45_data *.json *.csv *.png *.mxsim *.gif
+include benchmarks/check_flow.py benchmarks/plot_flow.py docs/devlog/flow.md
+recursive-include docs/devlog/flow_data *.json *.npz *.png *.csv
+include benchmarks/check_gui46.py benchmarks/plot_gui46.py docs/devlog/gui46.md
+recursive-include docs/devlog/gui46_data *.json *.png
+include benchmarks/check_gui46_sensitivity.py benchmarks/summarize_gui46_sensitivity.py docs/devlog/gui46b.md
+recursive-include docs/devlog/gui46b_data *.json *.png
+include benchmarks/check_gui46_calibration.py benchmarks/plot_gui46_calibration.py docs/devlog/gui46c.md
+recursive-include docs/devlog/gui46c_data *.json *.png
+include benchmarks/cpc_cross_check.py benchmarks/cpc_perf.py benchmarks/cpc_test_run.py benchmarks/cpc_pngf_vs_ceviche.py benchmarks/cpc_figures.py
+include docs/devlog/cpc01.md docs/devlog/cpc02.md docs/devlog/cpc03.md docs/devlog/cpc01_data/*.json docs/devlog/cpc02_data/*.json

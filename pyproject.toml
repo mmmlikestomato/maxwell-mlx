@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "maxwell-mlx"
-version = "0.1.1"
+version = "0.2.0"
 description = "Apple Silicon native differentiable electromagnetics & sub-millisecond inverse design (FDTD + PNGF + High-Q Sensitivity Extrapolation)"
 readme = "README.md"
 license = "MIT"
@@ -38,12 +38,16 @@ dependencies = [
     "matplotlib>=3.9.0",
 ]
 
+[project.gui-scripts]
+maxwell-studio = "maxwell_mlx.studio.window:main"
+
 [project.urls]
 Homepage = "https://github.com/mmmlikestomato/maxwell-mlx"
 Repository = "https://github.com/mmmlikestomato/maxwell-mlx"
 Issues = "https://github.com/mmmlikestomato/maxwell-mlx/issues"
 
 [project.optional-dependencies]
+studio = ["PySide6-Essentials>=6.7", "pillow>=10"]
 dev = [
     "pytest>=8.0.0",
     "pillow>=10.0.0",
@@ -55,3 +59,6 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-v"
+
+[tool.setuptools.package-data]
+"maxwell_mlx.studio" = ["templates/*.mxsim"]

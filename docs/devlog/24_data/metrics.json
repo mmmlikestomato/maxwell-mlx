@@ -1,0 +1,57 @@
+{
+  "frequency_hz": 2450000000.0,
+  "wavelength_m": 0.12236426857142857,
+  "backend": "scipy-cpu",
+  "scipy": "1.18.1",
+  "numpy": "2.5.5",
+  "cases": [
+    {
+      "steer_deg": -30,
+      "fdfd": {
+        "peak_deg": -29.699999999999996,
+        "hpbw_deg": 14.627648478093185,
+        "sidelobe_db": -12.586170135678179
+      },
+      "reference": {
+        "peak_deg": -29.799999999999997,
+        "hpbw_deg": 14.626803281044225,
+        "sidelobe_db": -12.607722006169846
+      },
+      "max_power_error": 0.0015450069623366147,
+      "grid_delta": 0.004695417024555226,
+      "pec_residual": 1.03047955815749e-14
+    },
+    {
+      "steer_deg": 0,
+      "fdfd": {
+        "peak_deg": 0.0,
+        "hpbw_deg": 12.802576742381067,
+        "sidelobe_db": -12.853989296660624
+      },
+      "reference": {
+        "peak_deg": 0.0,
+        "hpbw_deg": 12.80170585619734,
+        "sidelobe_db": -12.84557015026057
+      },
+      "max_power_error": 0.0001488539625110613,
+      "grid_delta": 0.00045016809792526244,
+      "pec_residual": 8.172593853935445e-15
+    },
+    {
+      "steer_deg": 30,
+      "fdfd": {
+        "peak_deg": 29.700000000000003,
+        "hpbw_deg": 14.627648478093167,
+        "sidelobe_db": -12.586170135678106
+      },
+      "reference": {
+        "peak_deg": 29.80000000000001,
+        "hpbw_deg": 14.626803281044225,
+        "sidelobe_db": -12.607722006169844
+      },
+      "max_power_error": 0.0015450069623336171,
+      "grid_delta": 0.004695417024558335,
+      "pec_residual": 1.1018745261015487e-14
+    }
+  ]
+}

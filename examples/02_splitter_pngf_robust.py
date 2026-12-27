@@ -20,12 +20,25 @@ from maxwell_mlx.pngf import (
     FDFDGrid2D,
     PNGFEngine2D,
     run_pngf_dbs,
-    solve_tmz_fdfd,
 )
 from maxwell_mlx.pngf.optimizers import _morphological_variants, _tiles_to_cell_mask
 from maxwell_mlx.viz import export_layout_gds, export_layout_svg
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def forward_field(grid, freq, eps, src):
+    """Run the straight reference and final independent full solve."""
+    from maxwell_mlx.simulation import RHS, Boundary, Grid, Material, Simulation
+
+    sim = Simulation(
+        grid=Grid(grid.nx, grid.ny, grid.dx, grid.dy),
+        solver="fdfd",
+        boundary=Boundary("pml", grid.npml_x, grid.npml_y),
+        background=Material(eps_r=eps),
+        sources=(RHS(src),),
+    )
+    return sim.run(frequency=freq).fields["Ez"]
 
 
 def build_splitter_background(
@@ -118,7 +131,7 @@ def main() -> None:
     eps_straight = np.full((nx, ny), eps_clad, dtype=np.float64)
     eps_straight[:, yc - wg_w // 2 : yc - wg_w // 2 + wg_w] = eps_core
     t0_fdfd = time.perf_counter()
-    ez_ref = solve_tmz_fdfd(grid, freq, eps_straight, src)
+    ez_ref = forward_field(grid, freq, eps_straight, src)
     full_fdfd_s = time.perf_counter() - t0_fdfd
     p_ref = float(abs(np.sum(mode_prof * ez_ref[mon_x, yc - span : yc + span])) ** 2)
     print(f"Full 2D FDFD single solve: {full_fdfd_s*1e3:.2f} ms | Reference power p_ref = {p_ref:.4e}")
@@ -209,7 +222,7 @@ def main() -> None:
     )
 
     # Verify PNGF exactness on the final optimized robust splitter against fresh full FDFD!
-    ez_check = solve_tmz_fdfd(grid, freq, eps_rob_full, src)
+    ez_check = forward_field(grid, freq, eps_rob_full, src)
     f_check = monitors.T @ ez_check.ravel()[:, None]
     final_pngf_err = float(np.linalg.norm(res_rob.best_f_nom - f_check) / np.linalg.norm(f_check))
     print(f"\nFinal PNGF vs fresh Full-FDFD verification error: {final_pngf_err:.3e}")

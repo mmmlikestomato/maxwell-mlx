@@ -11,10 +11,8 @@ Key idea:
       update is symplectic and exactly time-reversible given ONLY the 4 one-cell-thick
       magnetic perimeter strips at each step plus the final interior state.
     - Memory drops from O(N_t * W * H) to O(W * H + 2 * N_t * (W + H)).
-    - The adjoint sweep applies the exact discrete transpose (via ``mx.vjp`` of the
-      compiled single-step Yee+CPML kernel), guaranteeing exact discrete gradient match
-      against full-tape autodiff and central finite differences with zero hand-derived
-      CPML transpose approximations.
+    - The adjoint sweep uses the discrete transpose of the Yee+CPML step,
+      via MLX VJP or two native Metal gather kernels.
 """
 
 from __future__ import annotations
@@ -22,15 +20,22 @@ from __future__ import annotations
 import math
 import time
 from dataclasses import dataclass
-from typing import Literal
 
 import mlx.core as mx
 import numpy as np
 
 from maxwell_mlx.core.cpml import CPMLCoeffs2D, CPMLParams, build_cpml_2d
 from maxwell_mlx.core.grid import YeeGrid2D
-from maxwell_mlx.core.sources import LineSource2D, PointSource2D, UnidirectionalModeSource2D
-from maxwell_mlx.fdtd.solver2d import SourceMode, _step_tmz_cpml, _step_tmz_cpml_compiled
+from maxwell_mlx.core.sources import (
+    LineSource2D,
+    PointSource2D,
+    UnidirectionalModeSource2D,
+)
+from maxwell_mlx.fdtd.solver2d import (
+    SourceMode,
+    _step_tmz_cpml,
+    _step_tmz_cpml_compiled,
+)
 
 Source2D = PointSource2D | LineSource2D | UnidirectionalModeSource2D
 
@@ -185,6 +190,9 @@ class ReverseAdjointFDTD2D:
         the outer PEC walls.
     objective : ModeOverlapObjective
         Multi-frequency complex mode-overlap objective on a 1D monitor slice.
+    engine : {"standard", "metal", "auto"}
+        Use MLX VJP, the GPU-only Metal transpose, or select by active device.
+        Forward propagation and interior reconstruction are unchanged.
     cpml_params : CPMLParams, optional
         CPML grading parameters.
     checkpoint_every : int, optional
@@ -210,11 +218,15 @@ class ReverseAdjointFDTD2D:
         checkpoint_every: int = 0,
         eval_every: int = 32,
         source_mode: SourceMode = "current",
+        engine: str = "standard",
     ) -> None:
         if not grid.has_pml:
             raise ValueError("ReverseAdjointFDTD2D currently requires CPML (npml_x, npml_y > 0).")
         if source_mode not in ("current", "additive"):
             raise ValueError(f"Unsupported source_mode '{source_mode}'. Choose 'current' or 'additive'.")
+        if engine not in ("standard", "metal", "auto"):
+            raise ValueError("adjoint engine must be standard, metal or auto")
+        self.engine = engine
         self.grid = grid
         self.design_slice = design_slice
         self.sources = sources
@@ -356,6 +368,9 @@ class ReverseAdjointFDTD2D:
 
     def value_and_grad(self, eps_full: np.ndarray, n_steps: int) -> AdjointResult2D:
         """Compute objective value and exact gradient dJ/d(eps_r) on ``design_slice``."""
+        native = self.engine == "metal" or (self.engine == "auto" and mx.default_device() == mx.gpu)
+        if native and mx.default_device() != mx.gpu:
+            raise ValueError("Metal adjoint requires GPU")
         g = self.grid
         assert g.dy is not None
         dt = float(g.dt)
@@ -572,7 +587,11 @@ class ReverseAdjointFDTD2D:
             (g.nx - 2, g.ny - 2),
             (g.nx - 2, g.ny - 2),
         ]
-        vjp_step = _make_compiled_adjoint_vjp(ca_ez, cb_ez, ch_x, ch_y, c, inv_dx, inv_dy, shapes)
+        transpose = _make_compiled_adjoint_vjp
+        if native:
+            from .cpml_adjoint import metal_vjp
+            transpose = metal_vjp
+        vjp_step = transpose(ca_ez, cb_ez, ch_x, ch_y, c, inv_dx, inv_dy, shapes)
 
         bar_ez = mx.zeros(shapes[0], dtype=mx.float32)
         bar_hx = mx.zeros(shapes[1], dtype=mx.float32)

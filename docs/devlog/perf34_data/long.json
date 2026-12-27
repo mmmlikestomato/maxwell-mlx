@@ -1,0 +1,32 @@
+[
+  {
+    "steps": 4096,
+    "sync_s": 0.03396437503397465,
+    "submit_s": 2.1666986867785454e-05,
+    "ready_on_return": false,
+    "async_s": 0.023800208000466228,
+    "commands": 8.0,
+    "max_abs_ez": 0.13102273643016815,
+    "max_error": 0
+  },
+  {
+    "steps": 65536,
+    "sync_s": 0.41684183303732425,
+    "submit_s": 7.245899178087711e-05,
+    "ready_on_return": false,
+    "async_s": 0.406103958026506,
+    "commands": 128.0,
+    "max_abs_ez": 0.13102273643016815,
+    "max_error": 0
+  },
+  {
+    "steps": 1048576,
+    "sync_s": 6.831904874998145,
+    "submit_s": 0.0013484170194715261,
+    "ready_on_return": false,
+    "async_s": 6.419944291992579,
+    "commands": 2048.0,
+    "max_abs_ez": 0.13102267682552338,
+    "max_error": 0
+  }
+]

@@ -1,0 +1,14 @@
+{
+  "version": "0.2.0rc1",
+  "templates": [
+    "guide",
+    "layered",
+    "pec",
+    "scatter",
+    "weak"
+  ],
+  "wheel_bytes": 138438,
+  "source_bytes": 45227359,
+  "wheel_files": 64,
+  "source_entries": 673
+}

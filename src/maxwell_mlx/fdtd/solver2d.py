@@ -14,7 +14,11 @@ from maxwell_mlx.core._tmz import step_tmz_cpml
 from maxwell_mlx.core.cpml import CPMLCoeffs2D, CPMLParams, build_cpml_2d
 from maxwell_mlx.core.grid import YeeGrid2D
 from maxwell_mlx.core.monitors import LineDFTMonitor2D, PointProbe2D
-from maxwell_mlx.core.sources import LineSource2D, PointSource2D, UnidirectionalModeSource2D
+from maxwell_mlx.core.sources import (
+    LineSource2D,
+    PointSource2D,
+    UnidirectionalModeSource2D,
+)
 
 Polarization = Literal["TMz", "TEz"]
 SourceMode = Literal["current", "additive"]
@@ -35,6 +39,7 @@ class FDTDResult2D:
     dft: dict[str, np.ndarray] = field(default_factory=dict)
     snapshots: list[np.ndarray] = field(default_factory=list)
     snapshot_steps: list[int] = field(default_factory=list)
+    dispatch_stats: dict[str, float] = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------
@@ -467,6 +472,12 @@ class FDTD2D:
                 raise TypeError(f"Unsupported source type: {type(src)}")
         return primary_inj, pre_hy
 
+    def prepare_point(self, source, n_steps, *, depth=None):
+        """Freeze grid and materials for repeated independent Metal TMz solves."""
+        from .prepared import PreparedPoint
+
+        return PreparedPoint(self, source, n_steps, depth=depth)
+
     def run(
         self,
         n_steps: int,
@@ -474,11 +485,26 @@ class FDTD2D:
         probes: list[PointProbe2D] | None = None,
         dft_monitors: list[LineDFTMonitor2D] | None = None,
         snapshot_every: int | None = None,
+        *,
+        engine: str = "standard",
+        memory_budget_mib: float | None = None,
     ) -> FDTDResult2D:
         """Advance the 2D electromagnetic fields for ``n_steps`` time steps."""
         if n_steps <= 0:
             raise ValueError(f"n_steps must be positive, got {n_steps}.")
 
+        from ..policy import select_engine
+
+        engine = select_engine(
+            engine, mx.default_device() == mx.gpu, self.compiled, self.polarization,
+            n_steps, sources, bool(probes or dft_monitors or snapshot_every), self.grid,
+            memory_budget_mib,
+        )
+        tiled = engine in ("tiled", "pipeline", "reuse", "stream", "resident")
+        if engine != "standard" and not (
+            tiled and self.compiled and self.polarization == "TMz" and mx.default_device() == mx.gpu
+        ):
+            raise ValueError("engine must be standard, auto, tiled, pipeline, reuse, stream or resident (compiled TMz Metal only)")
         g = self.grid
         assert g.dy is not None
         inv_dx = float(1.0 / g.dx)
@@ -486,6 +512,26 @@ class FDTD2D:
         src_list = sources or []
         probe_list = probes or []
         dft_list = dft_monitors or []
+
+        if engine in ("reuse", "stream", "resident"):
+            if (len(src_list) != 1 or not isinstance(src_list[0], PointSource2D)
+                    or probe_list or dft_list or snapshot_every is not None):
+                raise ValueError(f"{engine} requires one point source and final fields only")
+            from .reuse import propagate
+
+            start = time.perf_counter()
+            prepared, _ = self._prepare_sources(src_list, n_steps, (g.nx, g.ny))
+            point, samples, factor = prepared[0]
+            drive = np.asarray(samples) * np.asarray(factor)
+            fields, stats, ready = propagate(
+                self, tuple(map(int, point)), drive, n_steps,
+                stream=engine != "reuse", resident=engine == "resident",
+            )
+            stats["prepare_s"] = ready - start
+            elapsed = time.perf_counter() - start
+            return FDTDResult2D("TMz", n_steps, g.dt, elapsed,
+                                g.n_cells * n_steps / (elapsed * 1e6), fields,
+                                dispatch_stats=stats)
 
         seen_probes: set[str] = set()
         for p in probe_list:
@@ -503,7 +549,7 @@ class FDTD2D:
             ez = mx.zeros((g.nx, g.ny), dtype=mx.float32)
             hx = mx.zeros((g.nx, g.ny - 1), dtype=mx.float32)
             hy = mx.zeros((g.nx - 1, g.ny), dtype=mx.float32)
-            if self.cpml is not None:
+            if self.cpml is not None and not tiled:
                 psi_hx_y = mx.zeros((g.nx, g.ny - 1), dtype=mx.float32)
                 psi_hy_x = mx.zeros((g.nx - 1, g.ny), dtype=mx.float32)
                 psi_ez_x = mx.zeros((g.nx - 2, g.ny - 2), dtype=mx.float32)
@@ -529,6 +575,28 @@ class FDTD2D:
 
         prep_sources, pre_hy_sources = self._prepare_sources(src_list, n_steps, primary_shape)
 
+        # A single point drive can fuse time while exporting every sampled Ez.
+        fused = recorded = False
+        if tiled:
+            from .tiled import TilePlan, accumulate
+
+            one_point = len(src_list) == 1 and isinstance(src_list[0], PointSource2D)
+            recorded = one_point and bool(probe_list or dft_list or snapshot_every)
+            fused = one_point and not recorded
+            if one_point:
+                point, samples, factor = prep_sources[0]
+                plan = TilePlan(self, tuple(map(int, point)), pipeline=engine == "pipeline")
+                increments = (samples * factor)[:, None]
+                if recorded:
+                    memory = plan.initial(1)[3:]
+                    prep_sources = []  # already injected inside the tile
+                    probe_ids = mx.array([p.ix*g.ny + p.iy for p in probe_list], dtype=mx.int32)
+                    probe_chunks = []
+            else:
+                plan = TilePlan(self, (1, 1))
+                memory = plan.initial(1)[3:]
+                zero_drive = mx.zeros((1, 1))
+
         # Probe buffers on device (list of MLX scalars stacked at end)
         probe_traces: dict[str, list[mx.array]] = {p.name: [] for p in probe_list}
 
@@ -553,11 +621,35 @@ class FDTD2D:
 
         t_start = time.perf_counter()
 
-        for step in range(n_steps):
+        stats = {} if engine == "pipeline" and fused else None
+        if fused:
+            ez, hx, hy = (a[0] for a in plan(increments, stats))
+        for step in range(0 if fused else n_steps):
             if self.polarization == "TMz":
                 for idx_h, wave_h, scale_h in pre_hy_sources:
                     hy = hy.at[idx_h].add(wave_h[step] * scale_h)
-                if self.cpml is None:
+                if recorded:
+                    offset = step % plan.depth
+                    if offset == 0:
+                        state = (ez[None], hx[None], hy[None], *memory)
+                        history, u, v, *memory = plan._record(state, increments, step)
+                        hx, hy = u[0], v[0]
+                        count = history.shape[0]
+                        if probe_list:
+                            # Gather before retaining the trace so a probe does not
+                            # hold a view of every 2-D field in the simulation.
+                            probe_chunks.append(mx.take(history.reshape(count, -1), probe_ids, axis=1))
+                        for m, (mon, cos_t, sin_t, re, im) in enumerate(dft_state):
+                            lines = history[:, 0, mon.x_slice, mon.y_slice]
+                            window = slice(step, step + count)
+                            re, im = accumulate(lines, cos_t[window], sin_t[window], re, im)
+                            dft_state[m] = (mon, cos_t, sin_t, re, im)
+                    ez = history[offset, 0]
+                elif tiled:
+                    state = (ez[None], hx[None], hy[None], *memory)
+                    e, u, v, *memory = plan._advance_one(state, zero_drive)
+                    ez, hx, hy = e[0], u[0], v[0]
+                elif self.cpml is None:
                     ez, hx, hy = step_pec(
                         ez, hx, hy, self._ca_ez, self._cb_ez, self._ch_x, self._ch_y, inv_dx, inv_dy
                     )
@@ -689,18 +781,19 @@ class FDTD2D:
                         hz = hz.at[idx].add(wave[step] * scale)
                 primary = hz
 
-            for p in probe_list:
-                probe_traces[p.name].append(primary[p.ix, p.iy])
+            if not recorded:
+                for p in probe_list:
+                    probe_traces[p.name].append(primary[p.ix, p.iy])
 
-            for i_mon, (mon, cos_t, sin_t, acc_re, acc_im) in enumerate(dft_state):
-                line_val = primary[mon.x_slice, mon.y_slice]
-                c_w = cos_t[step]
-                s_w = sin_t[step]
-                # Broadcast (n_freqs, 1...) * (1, *line_shape)
-                expand = (slice(None),) + (None,) * line_val.ndim
-                acc_re = acc_re + c_w[expand] * line_val[None, ...]
-                acc_im = acc_im + s_w[expand] * line_val[None, ...]
-                dft_state[i_mon] = (mon, cos_t, sin_t, acc_re, acc_im)
+                for i_mon, (mon, cos_t, sin_t, acc_re, acc_im) in enumerate(dft_state):
+                    line_val = primary[mon.x_slice, mon.y_slice]
+                    c_w = cos_t[step]
+                    s_w = sin_t[step]
+                    # Broadcast (n_freqs, 1...) * (1, *line_shape)
+                    expand = (slice(None),) + (None,) * line_val.ndim
+                    acc_re = acc_re + c_w[expand] * line_val[None, ...]
+                    acc_im = acc_im + s_w[expand] * line_val[None, ...]
+                    dft_state[i_mon] = (mon, cos_t, sin_t, acc_re, acc_im)
 
             if snapshot_every is not None and snapshot_every > 0 and (step % snapshot_every == 0):
                 mx.eval(primary)
@@ -711,12 +804,16 @@ class FDTD2D:
                 to_eval = [primary]
                 if self.polarization == "TMz":
                     to_eval.extend([hx, hy])
-                    if self.cpml is not None:
+                    if tiled:
+                        to_eval.extend(memory)
+                    elif self.cpml is not None:
                         to_eval.extend([psi_hx_y, psi_hy_x, psi_ez_x, psi_ez_y])
                 else:
                     to_eval.extend([ex, ey])
                     if self.cpml is not None:
                         to_eval.extend([psi_hz_x, psi_hz_y, psi_ex_y, psi_ey_x])
+                if recorded and probe_list:
+                    to_eval.extend(probe_chunks[-(1 + self.eval_every // plan.depth):])
                 for _, _, _, acc_re, acc_im in dft_state:
                     to_eval.extend([acc_re, acc_im])
                 mx.eval(*to_eval)
@@ -729,7 +826,12 @@ class FDTD2D:
         for _, _, _, acc_re, acc_im in dft_state:
             final_eval.extend([acc_re, acc_im])
         probe_arrays: dict[str, mx.array] = {}
-        for name, trace in probe_traces.items():
+        if recorded and probe_list:
+            traces = mx.concatenate(probe_chunks, axis=0)
+            for j, p in enumerate(probe_list):
+                probe_arrays[p.name] = traces[:, j]
+            final_eval.append(traces)
+        for name, trace in (() if recorded else probe_traces.items()):
             stacked = mx.stack(trace)
             probe_arrays[name] = stacked
             final_eval.append(stacked)
@@ -739,9 +841,13 @@ class FDTD2D:
         throughput = (g.n_cells * n_steps) / (wall_time * 1e6)
 
         if self.polarization == "TMz":
+            download = time.perf_counter()
             final_fields = {"Ez": np.array(ez), "Hx": np.array(hx), "Hy": np.array(hy)}
         else:
             final_fields = {"Hz": np.array(hz), "Ex": np.array(ex), "Ey": np.array(ey)}
+
+        if stats is not None:
+            stats["download_s"] = time.perf_counter() - download
 
         probes_out = {name: np.array(arr, dtype=np.float64) for name, arr in probe_arrays.items()}
         dft_out = {
@@ -760,4 +866,5 @@ class FDTD2D:
             dft=dft_out,
             snapshots=snapshots,
             snapshot_steps=snapshot_steps,
+            dispatch_stats=stats or {},
         )

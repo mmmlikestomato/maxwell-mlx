@@ -1,0 +1,9 @@
+{
+  "samples": 1400,
+  "wavelengths": 9,
+  "max_abs_ports_diff": 0.0,
+  "restored": [
+    "light",
+    "dark"
+  ]
+}

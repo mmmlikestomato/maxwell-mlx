@@ -13,8 +13,14 @@ from PIL import Image, ImageDraw, ImageFont
 from scipy.ndimage import uniform_filter
 
 import maxwell_mlx
-from maxwell_mlx.core import C0_SI, GaussianPulse, LineDFTMonitor2D, PointSource2D, YeeGrid2D
-from maxwell_mlx.fdtd import FDTD2D
+from maxwell_mlx._examples import time_domain
+from maxwell_mlx.core import (
+    C0_SI,
+    GaussianPulse,
+    LineDFTMonitor2D,
+    PointSource2D,
+    YeeGrid2D,
+)
 
 # Coordinates in metres, origin at the lower left. All edges on a 4 cm lattice.
 W, H = 6.0, 4.8
@@ -65,15 +71,14 @@ def solve(pos, scene="open", dx=.005, length=12., frames=False):
     monitor = LineDFTMonitor2D("map", slice(pad, pad+nx, step),
                                slice(pad, pad+ny, step), GHZ*1e9/C0_SI)
     n = round(length/grid.dt)
-    solver = FDTD2D(grid, eps_r=eps, sigma_e=loss, polarization="TMz")
+    solver = time_domain(grid, eps, [src], sigma=loss, monitors=[monitor], length_unit_m=1.)
     start = time.perf_counter()
-    res = solver.run(n, sources=[src], dft_monitors=[monitor],
-                     snapshot_every=max(1, n//72) if frames else None)
+    res = solver.run(n_steps=n, snapshot_every=max(1, n//72) if frames else None)
     elapsed = time.perf_counter()-start
     meta = dict(grid=[grid.nx, grid.ny], dx_m=dx, steps=n, dt_ps=grid.dt/C0_SI*1e12,
-                solve_s=elapsed, loop_s=res.wall_time_s, Mcell_s=res.throughput_mcells_s)
+                solve_s=elapsed, loop_s=res.performance["wall_time_s"], Mcell_s=res.performance["throughput_mcells_s"])
     print(scene, pos, str(mx.default_device()), meta, flush=True)
-    field = res.dft["map"]
+    field = res.monitors["map"].values
     if not np.isfinite(field).all():
         raise FloatingPointError("Nonfinite field")
     return field, meta, res if frames else None
@@ -177,7 +182,7 @@ def capture(out, win):
     frames = np.stack([np.abs(a[32:-32,32:-32]).reshape(300,4,240,4).max(axis=(1,3))
                        for a in result.snapshots])
     np.savez_compressed(out/"pulse.npz", frames=frames,
-                        ns=np.asarray(result.snapshot_steps)*result.dt/C0_SI*1e9)
+                        ns=result.time[result.snapshot_steps]/C0_SI*1e9)
 
 
 # The figures use standard macOS system fonts and real simulated arrays.

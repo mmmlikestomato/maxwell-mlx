@@ -11,9 +11,9 @@ STEPS = (1e-5, 3e-6)
 NSEEDS = 32
 
 
-def trial(seed, noise):
+def trial(seed, noise, *, start=0.35, tol=1e-5, diagnostics=False, samples=400):
     # Same two-tone model and fixed observation frequency as Devlog 08 weak_probe.py.
-    dt, n = 0.05, 400
+    dt, n = 0.05, samples
     t = np.arange(n) * dt
     phase, amp, alpha = 0.21, 0.001, 0.01
     w = 2*np.pi*0.8
@@ -29,15 +29,17 @@ def trial(seed, noise):
         return z/(1-z)**2
     exact = (0.5j*amp*dt**2*(np.exp(1j*phase)*series(0) -
                              np.exp(-1j*phase)*series(-2*w))).imag
-    opts = dict(window_start_frac=0.35, decimate=2, max_poles=4, sv_tol=1e-5, polish=True)
+    opts = dict(window_start_frac=start, decimate=2, max_poles=4, sv_tol=tol, polish=True)
     freq = np.array([0.8])
     def fit(dw):
         return extrapolate_dft(signal(dw), dt, freq, **opts)
     base = fit(0)
     ranks = [base.retained_rank]
+    reasons = [base.fallback_reason]
     fds = []
     for h in STEPS:
         a, b = fit(h), fit(-h)
+        reasons.extend([a.fallback_reason, b.fallback_reason])
         ranks.extend([a.retained_rank, b.retained_rank])
         fds.append(float((a.dft_completed[0,0]-b.dft_completed[0,0]).imag/(2*h)))
     row = dict(seed=seed, noise=noise, ranks=ranks, exact=float(exact), fd=fds)
@@ -48,6 +50,8 @@ def trial(seed, noise):
         deriv = float(g @ dy)
         row[mode] = dict(derivative=deriv, local=[abs(deriv/v-1) for v in fds],
                          physical=float(abs(deriv/exact-1)))
+    if diagnostics:
+        row.update(start=start, tol=tol, fallback=reasons)
     return row
 
 

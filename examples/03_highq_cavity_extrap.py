@@ -21,13 +21,13 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
+from maxwell_mlx._examples import time_domain
 from maxwell_mlx.core import GaussianPulse, PointProbe2D, PointSource2D, YeeGrid2D
 from maxwell_mlx.extrap import (
     delayed_convergence_theory,
     extrapolate_dft,
     extrapolate_dft_vjp,
 )
-from maxwell_mlx.fdtd import FDTD2D
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -50,7 +50,8 @@ def experiment_a_mlx_cavity_delayed_convergence() -> dict:
     def run_cav(delta_eps: float, n_steps: int) -> np.ndarray:
         eps = np.full((nx, ny), eps_bg, dtype=np.float64)
         eps[bx, by] = eps_bg + delta_eps
-        return FDTD2D(grid, eps_r=eps, sigma_e=sigma_e, polarization="TMz").run(n_steps, src, probe).probes["p"]
+        sim = time_domain(grid, eps, src, sigma=sigma_e, monitors=probe)
+        return sim.run(n_steps=n_steps).monitors["p"].values
 
     n_ref = 45000
     dp = 2e-3

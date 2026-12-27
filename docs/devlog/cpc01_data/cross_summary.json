@@ -1,0 +1,17 @@
+{
+  "vacuum_source_scale_abs": 1.000539008557759,
+  "vacuum_source_scale_angle_rad": -2.8847110438011363,
+  "vacuum_field_rel_l2": 0.0026210586036255865,
+  "total_field_rel_l2": 0.0032589055032259747,
+  "scattered_field_rel_l2": 0.005070768217651692,
+  "objective_native": 1.8439729679819948e-05,
+  "objective_ceviche_scaled": 1.844983168376232e-05,
+  "objective_rel_err": 0.0005475390841242155,
+  "grad_cosine_similarity": 0.9999989418221382,
+  "grad_rel_l2": 0.002107497815194401,
+  "grad_norm_ratio": 0.9984740836526248,
+  "boundary_bytes": 405440,
+  "naive_volume_bytes": 124416000,
+  "memory_reduction_ratio": 306.8666140489345,
+  "final_ez_max": 8.662620620825123e-10
+}

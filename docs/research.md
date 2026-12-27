@@ -31,6 +31,12 @@ Each row records the two references and both derivatives. Relative error is the 
 
 Local columns use the 1e−5 step and report fractions. The implicit derivative was closer to the local reference in 64 of 64 paired cases at both 1e−5 and 3e−6. It was closer to the physical reference in 38 of 64 cases. At the higher noise level neither method reached 2% physical error in any trial. This is a synthetic two-mode stress test. It provides no estimate of success on other devices or experimental measurements.
 
+## How much of the trace should enter the fit?
+
+The [window sweep](devlog/14_weak_mode_windows.md) pairs 32 seeds across four noise levels, three start times and two rank thresholds. At noise SD 1e−5 and threshold 1e−5, delaying the fit from the beginning to 65% of the record raised median physical error from 1.54% to 20.91% despite stable rank four. This synthetic signal has no source transient. Check the source shutoff time before applying the same comparison to cavity data. [Raw records](devlog/14_data/windows.json) · [Script](../benchmarks/weak_mode_windows.py)
+
+[Separating start and duration](devlog/15_weak_mode_factorial.md) on 64 new seeds showed that extending the fit from 140 to 400 samples reduced physical error in 372 of 384 pairs. Agreement between nested windows did not reliably identify accurate gradients. Keep a separate physical reference.
+
 ## Which errors can two solvers share?
 
 [Reproduce the Meep and Ceviche checks](../benchmarks/comparison/README.md). On the coarsest cavity grid the two time-domain solvers agreed within one part per million, yet both missed the analytical frequency by about 0.069%. Refining the grid reduced this shared error. The second test compares the complex fields and one sensitivity of a discrete frequency-domain problem. The [archived comparison](../benchmarks/comparison/) runs without either optional reference package.

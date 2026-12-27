@@ -1,0 +1,33 @@
+{
+  "checkout": "12eb05cde4a8b6058fe4291eec13b906c0af17a5",
+  "package": "0.1.1",
+  "installed_version": "0.1.0.dev0",
+  "environment": {
+    "platform": "macOS-27.2-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "python": "3.13.2",
+    "mlx_version": "0.32.5",
+    "default_device": "Device(cpu, 0)",
+    "metal_available": true,
+    "metal_device_name": "Apple M3",
+    "max_recommended_working_set_gb": null,
+    "memory_gb": null
+  },
+  "backend": "cpu",
+  "exit_code": 0,
+  "dependencies": {
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "pytest": "9.2.0",
+    "matplotlib": "3.11.2"
+  },
+  "seconds": 19.83,
+  "tests": {
+    "passed": 182,
+    "failed": 0,
+    "error": 0,
+    "skipped": 0,
+    "xfailed": 0,
+    "xpassed": 0
+  }
+}

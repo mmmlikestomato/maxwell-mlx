@@ -1,0 +1,9 @@
+{
+  "pngf_precompute_ms": 41.045457997825,
+  "pngf_median_trial_ms": 0.022187508875504136,
+  "ceviche_median_trial_ms": 13.02435400430113,
+  "per_trial_speedup": 587.0129034035235,
+  "end_to_end_20_trials_speedup": 6.270189555026123,
+  "breakeven_trials": 3.1568168283543714,
+  "normalized_power_profile_rel_l2": 2.345754820709622e-06
+}

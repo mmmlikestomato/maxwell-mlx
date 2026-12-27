@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0 — 2026-12-27
+
+- Add space–time tiled Metal FDTD kernels (`fdtd.tiled`, up to 4,152.9 Mcells/s PEC and 3,635.3 Mcells/s CPML on Apple M3) and native Metal adjoint kernels.
+- Add unified `Simulation -> run -> SimulationResult` API, `analysis`, `plotting`, `io`, `design`, `ports`, `cell`, and `robust` modules.
+- Add CPC cross-solver open-boundary CPML & 196-cell reverse-adjoint validation (`cos = 0.99999894`, `306.87×` memory compression), unified performance scaling benchmarks, `PNGF` vs. `Ceviche` 20-trial speedup benchmark (`587.0×` per trial), and one-command `benchmarks/cpc_test_run.py` (0.69 s on Apple M3 Metal).
+- Add CPC *Computer Programs in Physics* LaTeX manuscript (`paper/cpc/`) with compiled preview PDF and publication-grade figures.
+- Add the optional Studio editor (`maxwell-studio`), five 2D project templates, live field and monitor views, and per-window recovery drafts.
+- Verify 277/277 tests passing on both explicit `mx.cpu` and Metal `mx.gpu` backends. The previous v0.1.1 release is unchanged.
+
 ## 0.1.1 — 2026-12-17
 
 - Restore the four runtime dependencies to the project table. The original v0.1.0 source archive fails to build. Use v0.1.1 for a clean install.

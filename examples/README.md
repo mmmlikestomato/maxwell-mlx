@@ -78,3 +78,30 @@ python -I tools/plot_phased_array_radar.py \
 ```
 
 [Static figure](../docs/assets/phased_array_radar.png) · [Scan animation](../docs/assets/phased_array_radar_scan.gif) · [NumPy scan](../benchmarks/phased_array_radar.json) · [Metal scan](../benchmarks/phased_array_radar_metal.json) · [Experiment notes](../docs/devlog/13_phased_array_radar.md) · [Simulation](06_phased_array_radar.py) · [Plotting tool](../tools/plot_phased_array_radar.py) · [Regression tests](../tests/test_phased_array_radar.py)
+
+### Unified forward simulations / 统一前向仿真
+
+Examples 00–06 now use Simulation for forward fields. Run
+`python -I benchmarks/check_migration.py --out new-run` from the repository root
+with a fresh output path. Load a saved case with
+`maxwell_mlx.io.load("new-run/cylinder")` after importing maxwell_mlx.io.
+
+示例 00–06 已接入统一前向接口。上述命令在新目录保存真空、介质圆柱、雷达空场与金属板四份结果。详见[复验记录](../docs/devlog/19_migration.md)。
+
+<a id="antenna"></a>
+
+## Eight-element transmit array
+
+Run from the development checkout with the dev dependencies installed. Each output path must be new.
+
+```bash
+work=$(mktemp -d)
+export MPLBACKEND=Agg
+python -I examples/antenna.py "$work/run"
+python -I examples/antenna.py "$work/redrawn" --replay "$work/run"
+python -I -m pytest tests/test_antenna.py
+```
+
+The first command solves eight element responses together on each of two grids with SciPy CPU. The second reads the saved fine-grid fields and redraws the PNG and GIF. The scan varies the drive phases at 2.45 GHz in steady state. Each element is an ideal z-directed line current above an infinite PEC. Angles increase from +x toward +y. The far-field power is normalized separately for each steering angle. The model provides no feed impedance, S11 or 3D gain.
+
+[Animation](../docs/devlog/24_data/scan.gif) · [Pattern samples](../docs/devlog/24_data/patterns.csv) · [Validation](../docs/devlog/24_antenna.md)

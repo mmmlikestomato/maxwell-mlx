@@ -16,6 +16,8 @@ tmp/
 *.npy
 *.npz
 !benchmarks/phased_array_field_frames.npz
+!docs/devlog/51_data/seed.npz
+!docs/devlog/emc_data/scan-*.npz
 *.h5
 *.hdf5
 *.pkl
@@ -24,3 +26,13 @@ tmp/
 .DS_Store
 .vscode/
 .idea/
+/src/maxwell_mlx/fdtd/_dispatch.dylib
+/src/maxwell_mlx/_metal_profile.json
+!docs/devlog/perf31_data/**/*.npz
+!docs/devlog/perf34_data/**/*.npz
+
+# Small archived numerical fixtures required by the source distribution
+!docs/devlog/22_data/binary.npy
+!docs/devlog/23_data/inputs.npz
+/.studio-env/
+!docs/devlog/flow_data/*/fields.npz

@@ -1,0 +1,6 @@
+weak 3600
+layered 1500
+guide 800
+scatter 1400
+pec 127
+Recovery, cancel, discard, invalid draft, isolation, save and all five runs passed.

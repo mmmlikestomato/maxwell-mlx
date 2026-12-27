@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "nx": 321,
+  "ny": 201,
+  "dx": 0.04,
+  "courant": 0.95,
+  "pml": 16,
+  "steps": 800,
+  "stride": 5,
+  "sx": 63,
+  "sy": 100,
+  "wavelength": 1.2,
+  "pulse": 0,
+  "objects": [
+    {
+      "kind": "Box",
+      "x": 160,
+      "y": 100,
+      "w": 320,
+      "h": 10,
+      "n": 1.8
+    }
+  ]
+}

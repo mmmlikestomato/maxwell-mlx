@@ -1,0 +1,14 @@
+{
+  "resident": {
+    "live_bytes": 47510,
+    "peak_bytes": 430064
+  },
+  "prepared_owned": {
+    "live_bytes": 11696,
+    "peak_bytes": 380622
+  },
+  "prepared_reuse": {
+    "live_bytes": 20240,
+    "peak_bytes": 21830
+  }
+}

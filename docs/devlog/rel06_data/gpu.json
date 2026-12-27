@@ -1,0 +1,33 @@
+{
+  "checkout": null,
+  "package": "0.2.0rc1",
+  "installed_version": "0.2.0rc1",
+  "environment": {
+    "platform": "macOS-27.2-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "python": "3.13.2",
+    "mlx_version": "0.33.0",
+    "default_device": "Device(gpu, 0)",
+    "metal_available": true,
+    "metal_device_name": "Apple M3",
+    "max_recommended_working_set_gb": 11.84,
+    "memory_gb": 16.0
+  },
+  "backend": "gpu",
+  "exit_code": 0,
+  "dependencies": {
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "pytest": "9.2.0",
+    "matplotlib": "3.11.2"
+  },
+  "seconds": 24.0,
+  "tests": {
+    "passed": 253,
+    "failed": 0,
+    "error": 0,
+    "skipped": 0,
+    "xfailed": 0,
+    "xpassed": 0
+  }
+}

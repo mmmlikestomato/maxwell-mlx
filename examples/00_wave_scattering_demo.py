@@ -6,14 +6,15 @@ from pathlib import Path
 
 import numpy as np
 
+from maxwell_mlx._examples import time_domain
 from maxwell_mlx.core import ContinuousWave, LineSource2D, YeeGrid2D
-from maxwell_mlx.fdtd import FDTD2D
 from maxwell_mlx.viz import plot_field_2d, save_wave_gif
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def main() -> None:
+def propagation(*, vacuum=False):
+    """Run the same illumination with or without the cylinder."""
     nx, ny = 240, 200
     dx = 0.04  # 25 cells per vacuum wavelength at f0 = 1.0
     npml = 16
@@ -40,9 +41,16 @@ def main() -> None:
         profile=beam_profile,
     )
 
-    sim = FDTD2D(grid, eps_r=eps_r, polarization="TMz", compiled=True)
-    res = sim.run(n_steps=420, sources=[source], snapshot_every=10)
+    if vacuum:
+        eps_r.fill(1.0)
+    return time_domain(grid, eps_r, [source]).run(n_steps=420, snapshot_every=10)
 
+
+def main() -> None:
+    res = propagation()
+    eps_r = res.materials["eps_r"]
+    dx = res.config["grid"]["dx"]
+    npml = res.config["boundary"]["npml_x"]
     gif_path = save_wave_gif(
         res.snapshots,
         ROOT / "docs" / "assets" / "phase1_wave_scattering.gif",
@@ -51,13 +59,13 @@ def main() -> None:
         npml_x=npml,
         npml_y=npml,
         title_prefix="maxwell-mlx 2D TMz Photonic Nanojet",
-        snapshot_steps=res.snapshot_steps,
+        snapshot_steps=res.snapshot_steps.tolist(),
         fps=14,
         dpi=100,
     )
     png_path = ROOT / "docs" / "assets" / "phase1_wave_scattering_final.png"
     plot_field_2d(
-        res.final_fields["Ez"],
+        res.fields["Ez"],
         eps_r=eps_r,
         dx=dx,
         npml_x=npml,
@@ -67,8 +75,8 @@ def main() -> None:
         dpi=160,
     )
     print(
-        f"Completed {res.n_steps} steps in {res.wall_time_s:.3f}s "
-        f"({res.throughput_mcells_s:.1f} Mcells/s)"
+        f"Completed {res.config['n_steps']} steps in {res.performance['wall_time_s']:.3f}s "
+        f"({res.performance['throughput_mcells_s']:.1f} Mcells/s)"
     )
     print(f"Saved GIF ({gif_path.stat().st_size / 1024:.1f} KB) -> {gif_path}")
     print(f"Saved PNG ({png_path.stat().st_size / 1024:.1f} KB) -> {png_path}")

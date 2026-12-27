@@ -16,13 +16,14 @@ import mlx.core as mx
 import numpy as np
 from PIL import Image
 
+from maxwell_mlx._examples import time_domain
 from maxwell_mlx.core import (
     GaussianPulse,
     UnidirectionalModeSource2D,
     YeeGrid2D,
     solve_tmz_slab_mode,
 )
-from maxwell_mlx.fdtd import FDTD2D, ModeOverlapObjective, ReverseAdjointFDTD2D
+from maxwell_mlx.fdtd import ModeOverlapObjective, ReverseAdjointFDTD2D
 from maxwell_mlx.opt import binarization_metric, build_conic_kernel, density_to_eps
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -262,7 +263,7 @@ def main() -> None:
 
             if it_global == 1:
                 init_eps = eps_full.copy()
-                init_ez = FDTD2D(grid, eps_r=init_eps).run(460, sources).final_fields["Ez"]
+                init_ez = time_domain(grid, init_eps, sources).run(n_steps=460).fields["Ez"]
 
             # Backprop dJ/d(eps_des) through conic filter + tanh projection via mx.vjp
             _, vjp_rho = mx.vjp(map_eps, [rho_mx], [mx.array(res.grad_eps_design.astype(np.float32))])
@@ -281,7 +282,7 @@ def main() -> None:
             rho = 0.5 * (rho + rho.T[::-1, ::-1])
 
             if it_global == 1 or it_global % 5 == 0 or it_global == total_iters:
-                ez_vis = FDTD2D(grid, eps_r=eps_full).run(460, sources).final_fields["Ez"]
+                ez_vis = time_domain(grid, eps_full, sources).run(n_steps=460).fields["Ez"]
                 gif_frames.append(
                     render_opt_frame(
                         eps_full, ez_vis, dx, x_des, y_des, npml, it_global, trans * 100.0, bin_sc, beta
@@ -306,7 +307,7 @@ def main() -> None:
     res_bin = engine.value_and_grad(eps_binary, n_steps=n_steps)
     trans_binary = float(np.dot(np.array([0.25, 0.50, 0.25]), res_bin.transmissions))
     trans_per_wl = [round(float(t) * 100.0, 2) for t in res_bin.transmissions]
-    ez_final = FDTD2D(grid, eps_r=eps_binary).run(460, sources).final_fields["Ez"]
+    ez_final = time_domain(grid, eps_binary, sources).run(n_steps=460).fields["Ez"]
     gif_frames.append(
         render_opt_frame(
             eps_binary, ez_final, dx, x_des, y_des, npml, total_iters, trans_binary * 100.0, 1.0, 999.0
